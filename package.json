@@ -1,0 +1,29 @@
+{
+  "name": "reading-a-site",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Reading a Site: a guidebook for understanding spatial contexts. Static wiki-style site and JSON API.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && tsx scripts/build-static.ts",
+    "preview": "vite preview --port 4173",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
