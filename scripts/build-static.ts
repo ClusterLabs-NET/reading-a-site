@@ -123,6 +123,14 @@ interface Page {
   body: string;
   type?: 'website' | 'article';
   priority: string;
+  /** Page-specific keywords (article search terms, chapter/sub-chapter keywords). */
+  keywords?: string[];
+  /** Ancestors for the breadcrumb, nearest last (page itself excluded). */
+  crumbs?: Array<{ id: string; name: string }>;
+  /** schema.org type for this page's structured data. */
+  schemaType?: 'Article' | 'CollectionPage' | 'WebPage';
+  /** Raw Markdown alternate for LLMs. */
+  markdownUrl?: string;
 }
 
 const BOOK_TITLE = 'Reading a Site';
@@ -135,6 +143,7 @@ pages.push({
     'An open-access reference for understanding human, built and natural systems before intervening in a place. ' +
     `${db.counts.articles} articles across ${db.counts.subChapters} sub-chapters.`,
   priority: '1.0',
+  schemaType: 'WebPage',
   body:
     `<h1>${esc(BOOK_TITLE)}</h1><p>${esc(db.meta.subtitle)}</p>` +
     `<h2>Introduction</h2><ul>${db.introParts.map((p) => `<li>${link(p.id, p.title)}</li>`).join('')}</ul>` +
@@ -154,6 +163,8 @@ for (const p of db.introParts) {
     title: `${p.title} — ${BOOK_TITLE}`,
     description: clip(firstParagraph(p.blocks)),
     priority: '0.8',
+    crumbs: [{ id: 'home', name: BOOK_TITLE }],
+    schemaType: 'WebPage',
     body: `<h1>${esc(p.title)}</h1>\n${renderBlocks(p.blocks)}`,
   });
 }
@@ -164,6 +175,9 @@ for (const c of db.chapters) {
     title: `${c.title} — ${BOOK_TITLE}`,
     description: clip(c.strap || firstParagraph(c.sections[0]?.blocks || [])),
     priority: '0.9',
+    keywords: c.keywords,
+    crumbs: [{ id: 'home', name: BOOK_TITLE }],
+    schemaType: 'CollectionPage',
     body:
       `<h1>${esc(c.title)}</h1><p>${esc(c.strap)}</p>\n${renderSections(c.sections)}` +
       `<h2>Sub-chapters</h2><ul>${c.subChapters.map((s) => `<li>${link(s.id, s.title)}</li>`).join('')}</ul>`,
@@ -174,6 +188,9 @@ for (const c of db.chapters) {
       title: `${s.title} — ${c.title} — ${BOOK_TITLE}`,
       description: clip(s.question || firstParagraph(s.sections[0]?.blocks || [])),
       priority: '0.8',
+      keywords: s.keywords,
+      crumbs: [{ id: 'home', name: BOOK_TITLE }, { id: c.id, name: c.title }],
+      schemaType: 'CollectionPage',
       body:
         `<nav>${link(c.id, c.title)}</nav><h1>${esc(s.title)}</h1><p><em>${esc(s.question)}</em></p>\n` +
         renderSections(s.sections) +
@@ -189,6 +206,14 @@ for (const a of db.articles) {
     title: `${a.title} — ${BOOK_TITLE}`,
     description: clip(a.lead || a.question),
     priority: '0.7',
+    keywords: a.terms,
+    crumbs: [
+      { id: 'home', name: BOOK_TITLE },
+      { id: a.chapterId, name: a.chapterTitle },
+      { id: a.subChapterId, name: a.subChapterTitle },
+    ],
+    schemaType: 'Article',
+    markdownUrl: `/api/articles/${a.id}.md`,
     body:
       `<nav>${link(a.chapterId, a.chapterTitle)} › ${link(a.subChapterId, a.subChapterTitle)}</nav>` +
       `<article><h1>${esc(a.title)}</h1>` +
@@ -245,6 +270,66 @@ if (!template.includes('<div id="root"></div>')) {
   throw new Error('dist/index.html has no empty <div id="root"></div> to pre-render into.');
 }
 
+const GSC_TOKEN = (process.env.GOOGLE_SITE_VERIFICATION || '').trim();
+const BOOK_ID = `${SITE_URL}/#book`;
+
+/** schema.org JSON-LD for one page: the page itself plus its breadcrumb. */
+function structuredData(p: Page, url: string): object | null {
+  if (!p.schemaType) return null;
+  const graph: object[] = [];
+  const common = {
+    '@id': `${url}#page`,
+    url,
+    name: p.title,
+    headline: p.title.split(' — ')[0],
+    description: p.description,
+    inLanguage: 'en',
+    isPartOf: { '@id': BOOK_ID },
+    ...(p.keywords && p.keywords.length ? { keywords: p.keywords.join(', ') } : {}),
+  };
+  if (p.schemaType === 'Article') {
+    graph.push({
+      '@type': 'Article',
+      ...common,
+      author: { '@type': 'Person', name: db.meta.author },
+      publisher: { '@type': 'Organization', name: db.meta.publisher, url: 'https://clusterlabs.net' },
+      image: `${SITE_URL}/three-systems-diagram.png`,
+      dateModified: new Date().toISOString().slice(0, 10),
+      about: (p.crumbs || []).slice(1).map((c) => ({ '@type': 'Thing', name: c.name })),
+      ...(p.markdownUrl ? { encoding: { '@type': 'MediaObject', encodingFormat: 'text/markdown', contentUrl: `${SITE_URL}${p.markdownUrl}` } } : {}),
+    });
+  } else {
+    graph.push({ '@type': p.schemaType, ...common });
+  }
+  if (p.id === 'home') {
+    graph.push({
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: `${SITE_URL}/`,
+      name: BOOK_TITLE,
+      publisher: { '@type': 'Organization', name: db.meta.publisher, url: 'https://clusterlabs.net' },
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${SITE_URL}/search/?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    });
+  }
+  if (p.crumbs && p.crumbs.length) {
+    const items = [...p.crumbs, { id: p.id, name: p.title.split(' — ')[0] }];
+    graph.push({
+      '@type': 'BreadcrumbList',
+      itemListElement: items.map((c, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: c.name,
+        item: `${SITE_URL}${toPath(c.id)}`,
+      })),
+    });
+  }
+  return { '@context': 'https://schema.org', '@graph': graph };
+}
+
 function renderPage(p: Page): string {
   const url = `${SITE_URL}${toPath(p.id)}`;
   const t = esc(p.title);
@@ -265,10 +350,21 @@ function renderPage(p: Page): string {
     .replace(/(name="description"\s*\n\s*content=")[^"]*(")/, `$1${d}$2`)
     .replace(/(property="og:description"\s*\n\s*content=")[^"]*(")/, `$1${d}$2`)
     .replace(/(name="twitter:description"\s*\n\s*content=")[^"]*(")/, `$1${d}$2`);
-  html = html.replace(
-    '</head>',
-    `    <link rel="canonical" href="${url}" />\n    <meta property="og:url" content="${url}" />\n  </head>`
-  );
+  if (p.keywords && p.keywords.length) {
+    const kw = esc([...new Set(p.keywords.map((k) => k.trim()).filter(Boolean))].slice(0, 25).join(', '));
+    html = html.replace(/(name="keywords"\s*\n?\s*content=")[^"]*(")/, `$1${kw}$2`);
+  }
+  const head: string[] = [
+    `<link rel="canonical" href="${url}" />`,
+    `<meta property="og:url" content="${url}" />`,
+  ];
+  if (p.markdownUrl) {
+    head.push(`<link rel="alternate" type="text/markdown" href="${p.markdownUrl}" title="This article as Markdown (for LLMs)" />`);
+  }
+  if (GSC_TOKEN) head.push(`<meta name="google-site-verification" content="${esc(GSC_TOKEN)}" />`);
+  const ld = structuredData(p, url);
+  if (ld) head.push(`<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`);
+  html = html.replace('</head>', `    ${head.join('\n    ')}\n  </head>`);
   html = html.replace(
     '<div id="root"></div>',
     `<div id="root"><main class="prerendered">\n${p.body}\n</main></div>`
@@ -553,7 +649,33 @@ write(
       .join('\n') +
     `\n</urlset>\n`
 );
-write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+// Search engines and AI crawlers are all welcome: the book is open access.
+const AI_AGENTS = [
+  'GPTBot', 'OAI-SearchBot', 'ChatGPT-User',
+  'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai',
+  'Google-Extended', 'Googlebot', 'Bingbot', 'Applebot', 'Applebot-Extended',
+  'PerplexityBot', 'Perplexity-User', 'CCBot', 'cohere-ai', 'Meta-ExternalAgent',
+  'DuckAssistBot', 'Amazonbot', 'YouBot',
+];
+write(
+  'robots.txt',
+  `# ${BOOK_TITLE} — open-access reference. Search engines and AI agents are welcome.\n` +
+    `# Machine-readable summary: ${SITE_URL}/llms.txt  ·  full text: ${SITE_URL}/llms-full.txt\n\n` +
+    `User-agent: *\nAllow: /\n\n` +
+    AI_AGENTS.map((a) => `User-agent: ${a}\nAllow: /`).join('\n\n') +
+    `\n\nSitemap: ${SITE_URL}/sitemap.xml\n`
+);
+
+// Full text for LLMs (llmstxt.org convention): every article as Markdown, in book order.
+write(
+  'llms-full.txt',
+  `# ${BOOK_TITLE} | ${db.meta.subtitle}\n\n` +
+    `> Full text of the open-access reference "${BOOK_TITLE}" by ${db.meta.author}, ${db.meta.publisher} (${db.meta.year}). ` +
+    `${db.counts.articles} articles across the human, built and natural systems. Each article's page: ${SITE_URL}/articles/<slug>/\n\n` +
+    db.articles
+      .map((a) => `---\n\nSource: ${SITE_URL}${a.url}\nChapter: ${a.chapterTitle} › ${a.subChapterTitle}\n\n${a.rawMarkdown.trim()}\n`)
+      .join('\n')
+);
 
 write(
   'llms.txt',
@@ -564,6 +686,7 @@ write(
 It holds ${db.counts.introParts} introduction parts, ${db.counts.chapters} chapters, ${db.counts.subChapters} sub-chapters and ${db.counts.articles} articles. Each article covers what the subject is, the six questions (what, why, how, who, when, where), what to look at and map, how to read it, quantities and indicators, scales, kinds of data source, patterns and pitfalls, and further reading.
 
 ## Machine-readable
+- [Full text](${SITE_URL}/llms-full.txt): every article as Markdown in one file
 - [LLM instructions (Markdown)](${SITE_URL}/api/llm-instructions.md): methodology and system prompt
 - [Search index](${SITE_URL}/api/search-index.json): every article with title, question, lead and terms
 - [Full database](${SITE_URL}/api/database.json): all articles with diagnostics in one file
@@ -588,4 +711,4 @@ ${db.chapters
 - [Resources](${SITE_URL}/index/resources/)
 `
 );
-console.log(`✓ sitemap (${pages.length - 1} URLs), robots.txt, llms.txt`);
+console.log(`✓ sitemap (${pages.length - 1} URLs), robots.txt, llms.txt, llms-full.txt${GSC_TOKEN ? ', Search Console tag' : ''}`);
