@@ -14,9 +14,9 @@ export const Footer: React.FC<{
       <p className="rights">© {meta.year} Cluster Labs. All rights reserved.</p>
       <p className="names" aria-label="The book's title in other languages">
         {i18n.langs.map((l) => (
-          <span key={l} lang={l} dir={l === 'ar' ? 'rtl' : 'ltr'}>
+          <a key={l} href={`/${l}/`} hrefLang={l} lang={l} dir={l === 'ar' ? 'rtl' : 'ltr'}>
             {SITE_TITLES[l]}
-          </span>
+          </a>
         ))}
       </p>
       <p>

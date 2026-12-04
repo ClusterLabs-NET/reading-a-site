@@ -209,6 +209,19 @@ export function buildTranslatedPages(opts: {
         .map((x) => (x ? `<a class="${x[0]}" href="${langPath(lang, x[1])}"><small>${esc(x[2])}</small>${esc(x[3])}</a>` : '<span></span>'))
         .join('')}</nav>`;
 
+    const infoBtn = `<button type="button" class="info-btn" aria-label="${esc(ui.about)}" title="${esc(ui.about)}">i</button>`;
+    const infoModal =
+      `<div class="info-modal-backdrop" id="info" hidden role="dialog" aria-modal="true" aria-labelledby="info-title"><div class="info-modal">` +
+      `<div class="info-modal-header"><h3 id="info-title">${esc(ui.infoTitle)}</h3><button type="button" class="close-btn" aria-label="${esc(ui.close)}">✕</button></div>` +
+      `<div class="info-modal-body">` +
+      (['About', 'Purpose', 'Ongoing', 'Authorship'] as const)
+        .map((k) => `<div class="subhead">${esc(ui['info' + k])}</div><p>${esc(ui['info' + k + 'Text'])}</p>`)
+        .join('') +
+      `</div><div class="info-modal-footer"><div style="display:flex;flex-wrap:wrap;gap:8px">` +
+      `<a class="info-visit-btn" href="https://clusterlabs.net" target="_blank" rel="noopener">${esc(ui.visit)} ${dir === 'rtl' ? '←' : '→'}</a>` +
+      `<a class="info-visit-btn" href="/api/" target="_blank" rel="noopener">${esc(ui.api)} ${dir === 'rtl' ? '←' : '→'}</a>` +
+      `</div><p class="info-rights">© 2026 Cluster Labs</p></div></div></div>`;
+
     /** Contents sidebar, same structure as the reader's, with the current page open and highlighted. */
     const sidebar = (current: string) => {
       const on = (id: string) => (id === current ? 'on' : '');
@@ -321,14 +334,14 @@ ${opts.stylesheet}
 </head>
 <body${p.id === 'home' ? ' class="is-home"' : ''}>
 <header class="bar">
-<div class="bar-mobile-top"><a class="mobile-logo-link" href="https://clusterlabs.net" target="_blank" rel="noopener"><img alt="Cluster Labs" src="/cluster-labs-logo.png" /></a>${langMenu}</div>
+<div class="bar-mobile-top"><a class="mobile-logo-link" href="https://clusterlabs.net" target="_blank" rel="noopener"><img alt="Cluster Labs" src="/cluster-labs-logo.png" /></a><span class="mobile-top-actions">${langMenu}${infoBtn}</span></div>
 <div class="bar-second-row">
 <div class="bar-main-row">
 <button class="menu" type="button" aria-label="${esc(ui.contents)}" onclick="document.body.classList.toggle('nav-open')"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span></button>
 <div class="brand"><a class="desktop-logo-link desktop-only" href="https://clusterlabs.net" target="_blank" rel="noopener"><img alt="Cluster Labs" src="/cluster-labs-logo.png" /></a><span class="sep desktop-sep desktop-only"></span><a class="name" href="${langPath(lang, 'home')}">${esc(bookTitle)}</a></div>
 </div>
 <form class="searchbox" role="search" action="/search/" method="get"><input type="search" name="q" placeholder="${esc(ui.search)}" aria-label="${esc(ui.search)}" /></form>
-<div class="desktop-actions">${langMenu}</div>
+<div class="bar-actions desktop-actions">${langMenu}${infoBtn}</div>
 </div>
 </header>
 <div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
@@ -339,11 +352,18 @@ ${sidebar(p.id)}
 ${crumbs}
 ${p.body}
 <p class="note">${esc(ui.machineNote)} <a href="${toPath(p.id)}" hreflang="en" lang="en">${esc(ui.readInEnglish)}</a></p>
-<footer class="foot"><p class="rights">${esc(ui.rights)}</p></footer>
+<footer class="foot">
+<p class="rights">© 2026 Cluster Labs. ${esc(ui.rights.replace(/^©\s*Cluster Labs[.。]?\s*/, ''))}</p>
+<p class="names">${['en', ...TRANSLATED_LANGS].filter((l) => l !== lang).map((l) => `<a href="${langPath(l, p.id)}" hreflang="${l}" lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}>${esc(site.title[l])}</a>`).join('')}</p>
+<p>${lang === 'zh' ? `${esc(bookTitle)}：${esc(site.subtitle[lang])}。${esc(ui.draft)}<a href="${langPath(lang, 'intro-about-this-book')}">${esc(ui.howMade)}</a>。` : `${esc(bookTitle)}: ${esc(site.subtitle[lang])}. ${esc(ui.draft)} <a href="${langPath(lang, 'intro-about-this-book')}">${esc(ui.howMade)}</a>.`}</p>
+<p class="links">${a('home', ui.home)}${a('intro-foreword', ui.introduction)}<a href="${toPath('index-az')}" hreflang="en">${esc(ui.az)} <span class="en">(${esc(ui.inEnglish)})</span></a><a href="${toPath('index-keywords')}" hreflang="en">${esc(ui.kwIndex)} <span class="en">(${esc(ui.inEnglish)})</span></a><a href="${toPath('index-resources')}" hreflang="en">${esc(ui.resources)} <span class="en">(${esc(ui.inEnglish)})</span></a></p>
+</footer>
 </main></div>
 ${hasToc ? `<aside class="toc" aria-label="${esc(ui.onThisPage)}"><div class="cap">${esc(ui.onThisPage)}</div>${p.toc.map((h) => `<a href="#${h.id}">${esc(h.title)}</a>`).join('')}</aside>` : ''}
 </div>
 </div>
+${infoModal}
+<script>(function(){var m=document.getElementById('info');function o(){m.hidden=false;document.body.style.overflow='hidden';}function c(){m.hidden=true;document.body.style.overflow='';}document.querySelectorAll('.info-btn').forEach(function(b){b.addEventListener('click',o);});m.addEventListener('click',function(e){if(e.target===m||e.target.closest('.close-btn'))c();});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!m.hidden)c();});})();</script>
 </body>
 </html>
 `;
