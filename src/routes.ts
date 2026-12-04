@@ -86,7 +86,7 @@ export function installLinkInterceptor(): () => void {
     if (a.target && a.target !== '_self') return;
     if (a.hasAttribute('download')) return;
     // Translated pages (/ar/, /zh/, ...) are separate static pages, not part of the reader.
-    if (/^\/(ar|zh|de|fr|es|ru)(\/|$)/.test(href)) return;
+    if (/^\/(ar|zh|de|fr|es|ru|it|el|hi|ja)(\/|$)/.test(href)) return;
     if (href.startsWith('/api') || /\.[a-z0-9]+$/i.test(href.split('?')[0])) return;
     e.preventDefault();
     const [p, q] = href.split('?');

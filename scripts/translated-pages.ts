@@ -21,7 +21,7 @@ import { toPath } from '../src/routes.ts';
 type DB = ReturnType<typeof getBookDatabase>;
 type UI = Record<string, string>;
 
-export const TRANSLATED_LANGS = ['ar', 'zh', 'de', 'fr', 'es', 'ru'] as const;
+export const TRANSLATED_LANGS = ['ar', 'zh', 'de', 'fr', 'es', 'ru', 'it', 'el', 'hi', 'ja'] as const;
 export type TLang = (typeof TRANSLATED_LANGS)[number];
 
 /** Ids of every page that exists in all languages. */
@@ -37,7 +37,7 @@ export function translatedIds(db: DB): string[] {
 /** The three index pages, translated in every language. */
 export const INDEX_IDS = ['index-az', 'index-keywords', 'index-resources'];
 
-/** Keyword translations: src/i18n/keywords.tsv, columns en ar zh de fr es ru. Missing cells fall back to English. */
+/** Keyword translations: src/i18n/keywords.tsv, columns en ar zh de fr es ru it el hi ja. Missing cells fall back to English. */
 function readKeywords(): Record<string, Record<string, string>> {
   const file = path.resolve('src/i18n/keywords.tsv');
   if (!fs.existsSync(file)) return {};
@@ -51,7 +51,7 @@ function readKeywords(): Record<string, Record<string, string>> {
   return out;
 }
 
-const COLLATION: Record<string, string> = { ar: 'ar', zh: 'zh-u-co-pinyin', de: 'de', fr: 'fr', es: 'es', ru: 'ru' };
+const COLLATION: Record<string, string> = { ar: 'ar', zh: 'zh-u-co-pinyin', de: 'de', fr: 'fr', es: 'es', ru: 'ru', it: 'it', el: 'el', hi: 'hi', ja: 'ja' };
 
 /** Path of a page in a language ('en' = the English reader). */
 export const langPath = (lang: string, id: string) => (lang === 'en' ? toPath(id) : `/${lang}${toPath(id)}`);
@@ -170,7 +170,10 @@ const EXTRA_CSS = `
 html[lang=ar]{--display:"Noto Naskh Arabic","Source Serif 4",serif;--body:"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif}
 html[lang=ar] body{font-size:18px}
 html[lang=zh]{--display:"Source Serif 4","Noto Serif SC","Songti SC",serif;--body:"Source Sans 3","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
-html[lang=ar] .question,html[lang=zh] .question{font-style:normal}
+html[lang=hi]{--display:"Noto Serif Devanagari","Source Serif 4",serif;--body:"Noto Sans Devanagari","Source Sans 3",sans-serif}
+html[lang=hi] body{line-height:1.8}
+html[lang=ja]{--display:"Source Serif 4","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;--body:"Source Sans 3","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans JP",sans-serif}
+html[lang=ar] .question,html[lang=zh] .question,html[lang=ja] .question,html[lang=hi] .question{font-style:normal}
 .toc a{display:block;padding:4px 0;line-height:1.35}
 .chips span{border:1px solid var(--rule);background:var(--panel);border-radius:999px;padding:2px 11px;font-size:14px}
 .note{margin-top:40px;padding:12px 14px;background:var(--panel);border-radius:6px;font-size:14px;color:var(--muted)}
@@ -342,7 +345,7 @@ ${p.keywords?.length ? `<meta name="keywords" content="${esc(p.keywords.slice(0,
 ${hreflangLinks(siteUrl, p.id).join('\n')}
 <meta property="og:type" content="${p.schemaType === 'WebSite' ? 'website' : 'article'}" />
 <meta property="og:site_name" content="${esc(bookTitle)} | Cluster Labs" />
-<meta property="og:locale" content="${{ ar: 'ar_AR', zh: 'zh_CN', de: 'de_DE', fr: 'fr_FR', es: 'es_ES', ru: 'ru_RU' }[lang]}" />
+<meta property="og:locale" content="${{ ar: 'ar_AR', zh: 'zh_CN', de: 'de_DE', fr: 'fr_FR', es: 'es_ES', ru: 'ru_RU', it: 'it_IT', el: 'el_GR', hi: 'hi_IN', ja: 'ja_JP' }[lang]}" />
 <meta property="og:title" content="${esc(p.title)}" />
 <meta property="og:description" content="${esc(p.description)}" />
 <meta property="og:url" content="${url}" />
@@ -351,7 +354,7 @@ ${hreflangLinks(siteUrl, p.id).join('\n')}
 ${opts.gscToken ? `<meta name="google-site-verification" content="${esc(opts.gscToken)}" />\n` : ''}<link rel="icon" type="image/png" href="/favicon.png?v=2" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
 <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400;1,600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap${lang === 'ar' ? '&family=Noto+Naskh+Arabic:wght@400;600' : ''}" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400;1,600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap${lang === 'ar' ? '&family=Noto+Naskh+Arabic:wght@400;600' : lang === 'hi' ? '&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Serif+Devanagari:wght@600' : ''}" rel="stylesheet" />
 ${opts.stylesheet}
 <style>${EXTRA_CSS.replace(/\n/g, '')}</style>
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
@@ -379,7 +382,7 @@ ${p.body}
 <footer class="foot">
 <p class="rights">© 2026 Cluster Labs. ${esc(ui.rights.replace(/^©\s*Cluster Labs[.。]?\s*/, ''))}</p>
 <p class="names">${['en', ...TRANSLATED_LANGS].filter((l) => l !== lang).map((l) => `<a href="${langPath(l, p.id)}" hreflang="${l}" lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}>${esc(site.title[l])}</a>`).join('')}</p>
-<p>${lang === 'zh' ? `${esc(bookTitle)}：${esc(site.subtitle[lang])}。${esc(ui.draft)}<a href="${langPath(lang, 'intro-about-this-book')}">${esc(ui.howMade)}</a>。` : `${esc(bookTitle)}: ${esc(site.subtitle[lang])}. ${esc(ui.draft)} <a href="${langPath(lang, 'intro-about-this-book')}">${esc(ui.howMade)}</a>.`}</p>
+<p>${lang === 'zh' || lang === 'ja' ? `${esc(bookTitle)}：${esc(site.subtitle[lang])}。${esc(ui.draft)}<a href="${langPath(lang, 'intro-about-this-book')}">${esc(ui.howMade)}</a>。` : `${esc(bookTitle)}: ${esc(site.subtitle[lang])}. ${esc(ui.draft)} <a href="${langPath(lang, 'intro-about-this-book')}">${esc(ui.howMade)}</a>.`}</p>
 <p class="links">${a('home', ui.home)}${a('intro-foreword', ui.introduction)}<a href="${toPath('index-az')}" hreflang="en">${esc(ui.az)} <span class="en">(${esc(ui.inEnglish)})</span></a><a href="${toPath('index-keywords')}" hreflang="en">${esc(ui.kwIndex)} <span class="en">(${esc(ui.inEnglish)})</span></a><a href="${toPath('index-resources')}" hreflang="en">${esc(ui.resources)} <span class="en">(${esc(ui.inEnglish)})</span></a></p>
 </footer>
 </main></div>
@@ -534,14 +537,14 @@ ${infoModal}
     // ---- Indexes
     const coll = new Intl.Collator(COLLATION[lang], { sensitivity: 'base', numeric: true });
     const initial = (t: string) => {
-      if (lang === 'zh') return '';
+      if (lang === 'zh' || lang === 'ja') return '';
       const ch = t.trim().charAt(0);
       return /[0-9]/.test(ch) ? '#' : ch.toLocaleUpperCase(lang);
     };
     /** Group [sortKey, html] items by initial letter, with a letter bar on top. */
     const grouped = (items: Array<[string, string]>, idPrefix: string) => {
       items.sort((x, y) => coll.compare(x[0], y[0]));
-      if (lang === 'zh') return `<ul>${items.map(([, h]) => `<li>${h}</li>`).join('')}</ul>`;
+      if (lang === 'zh' || lang === 'ja') return `<ul>${items.map(([, h]) => `<li>${h}</li>`).join('')}</ul>`;
       const groups: Array<[string, string[]]> = [];
       for (const [k, h] of items) {
         const L = initial(k);
@@ -553,7 +556,7 @@ ${infoModal}
         groups.map(([L, hs], i) => `<h2 id="${idPrefix}-${i}">${esc(L)}</h2><ul>${hs.map((h) => `<li>${h}</li>`).join('')}</ul>`).join('')
       );
     };
-    const sep = lang === 'ar' ? '، ' : lang === 'zh' ? '、' : ', ';
+    const sep = lang === 'ar' ? '، ' : lang === 'zh' || lang === 'ja' ? '、' : ', ';
     const artLink = (id: string, enTitle: string) => {
       const t = titles[enTitle]?.[li];
       return `<a href="${toPath(id)}" hreflang="en">${esc(t || enTitle)}</a>`;
