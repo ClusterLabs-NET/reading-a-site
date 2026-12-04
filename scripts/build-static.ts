@@ -25,6 +25,19 @@ import {
 import { parseContent } from '../src/parser.ts';
 import { toPath } from '../src/routes.ts';
 
+// Page titles and site-wide phrases in Arabic, Chinese, German, French,
+// Spanish and Russian (src/i18n/titles.json), for multilingual search.
+const I18N = JSON.parse(fs.readFileSync(path.resolve('src/i18n/titles.json'), 'utf-8')) as {
+  langs: string[];
+  langNames: Record<string, string>;
+  site: Record<'title' | 'subtitle' | 'description', Record<string, string>> & { keywords: Record<string, string[]> };
+  titles: Record<string, string[]>;
+};
+const ALL_LANGS = ['en', ...I18N.langs];
+/** Translations of an English title, as [lang, text] pairs. */
+const translationsOf = (title: string): Array<[string, string]> =>
+  (I18N.titles[title] || []).map((t, i) => [I18N.langs[i], t] as [string, string]);
+
 const SITE_URL = (process.env.SITE_URL || 'https://readingasite.clusterlabs.net').replace(/\/+$/, '');
 const DIST = path.resolve('dist');
 const db = getBookDatabase();
@@ -131,6 +144,8 @@ interface Page {
   schemaType?: 'Article' | 'CollectionPage' | 'WebPage';
   /** Raw Markdown alternate for LLMs. */
   markdownUrl?: string;
+  /** English title used to look up translations. */
+  baseTitle?: string;
 }
 
 const BOOK_TITLE = 'Reading a Site';
@@ -165,6 +180,7 @@ for (const p of db.introParts) {
     priority: '0.8',
     crumbs: [{ id: 'home', name: BOOK_TITLE }],
     schemaType: 'WebPage',
+    baseTitle: p.title,
     body: `<h1>${esc(p.title)}</h1>\n${renderBlocks(p.blocks)}`,
   });
 }
@@ -178,6 +194,7 @@ for (const c of db.chapters) {
     keywords: c.keywords,
     crumbs: [{ id: 'home', name: BOOK_TITLE }],
     schemaType: 'CollectionPage',
+    baseTitle: c.title,
     body:
       `<h1>${esc(c.title)}</h1><p>${esc(c.strap)}</p>\n${renderSections(c.sections)}` +
       `<h2>Sub-chapters</h2><ul>${c.subChapters.map((s) => `<li>${link(s.id, s.title)}</li>`).join('')}</ul>`,
@@ -191,6 +208,7 @@ for (const c of db.chapters) {
       keywords: s.keywords,
       crumbs: [{ id: 'home', name: BOOK_TITLE }, { id: c.id, name: c.title }],
       schemaType: 'CollectionPage',
+      baseTitle: s.title,
       body:
         `<nav>${link(c.id, c.title)}</nav><h1>${esc(s.title)}</h1><p><em>${esc(s.question)}</em></p>\n` +
         renderSections(s.sections) +
@@ -214,6 +232,7 @@ for (const a of db.articles) {
     ],
     schemaType: 'Article',
     markdownUrl: `/api/articles/${a.id}.md`,
+    baseTitle: a.title,
     body:
       `<nav>${link(a.chapterId, a.chapterTitle)} › ${link(a.subChapterId, a.subChapterTitle)}</nav>` +
       `<article><h1>${esc(a.title)}</h1>` +
@@ -286,6 +305,9 @@ function structuredData(p: Page, url: string): object | null {
     inLanguage: 'en',
     isPartOf: { '@id': BOOK_ID },
     ...(p.keywords && p.keywords.length ? { keywords: p.keywords.join(', ') } : {}),
+    ...(p.baseTitle && I18N.titles[p.baseTitle]
+      ? { alternateName: translationsOf(p.baseTitle).map(([l, t]) => ({ '@language': l, '@value': t })) }
+      : {}),
   };
   if (p.schemaType === 'Article') {
     graph.push({
@@ -307,6 +329,10 @@ function structuredData(p: Page, url: string): object | null {
       '@id': `${SITE_URL}/#website`,
       url: `${SITE_URL}/`,
       name: BOOK_TITLE,
+      alternateName: I18N.langs.map((l) => ({ '@language': l, '@value': I18N.site.title[l] })),
+      description: I18N.langs.map((l) => ({ '@language': l, '@value': I18N.site.description[l] })).concat([{ '@language': 'en', '@value': I18N.site.description.en }]),
+      keywords: ALL_LANGS.flatMap((l) => I18N.site.keywords[l] || []).join(', '),
+      availableLanguage: ['en'],
       publisher: { '@type': 'Organization', name: db.meta.publisher, url: 'https://clusterlabs.net' },
       potentialAction: {
         '@type': 'SearchAction',
@@ -350,8 +376,12 @@ function renderPage(p: Page): string {
     .replace(/(name="description"\s*\n\s*content=")[^"]*(")/, `$1${d}$2`)
     .replace(/(property="og:description"\s*\n\s*content=")[^"]*(")/, `$1${d}$2`)
     .replace(/(name="twitter:description"\s*\n\s*content=")[^"]*(")/, `$1${d}$2`);
-  if (p.keywords && p.keywords.length) {
-    const kw = esc([...new Set(p.keywords.map((k) => k.trim()).filter(Boolean))].slice(0, 25).join(', '));
+  const kwAll = [
+    ...(p.keywords || []).slice(0, 20),
+    ...(p.baseTitle ? [p.baseTitle, ...translationsOf(p.baseTitle).map(([, t]) => t)] : []),
+  ];
+  if (kwAll.length) {
+    const kw = esc([...new Set(kwAll.map((k) => k.trim()).filter(Boolean))].slice(0, 60).join(', '));
     html = html.replace(/(name="keywords"\s*\n?\s*content=")[^"]*(")/, `$1${kw}$2`);
   }
   const head: string[] = [
@@ -370,6 +400,31 @@ function renderPage(p: Page): string {
     `<div id="root"><main class="prerendered">\n${p.body}\n</main></div>`
   );
   return html;
+}
+
+function otherLanguagesHtml(title: string): string {
+  const tr = translationsOf(title);
+  if (!tr.length) return '';
+  return (
+    `<aside class="other-langs"><span class="other-langs-label">In other languages</span><ul>` +
+    tr
+      .map(([l, t]) => `<li lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}><span class="other-langs-name">${esc(I18N.langNames[l])}</span> <span>${esc(t)}</span></li>`)
+      .join('') +
+    `</ul></aside>`
+  );
+}
+for (const p of pages) if (p.baseTitle) p.body += otherLanguagesHtml(p.baseTitle);
+
+// Home page: the book's title, subtitle, description and key phrases in all seven languages.
+{
+  const home = pages.find((p) => p.id === 'home')!;
+  home.keywords = ALL_LANGS.flatMap((l) => I18N.site.keywords[l] || []);
+  home.body +=
+    `<section class="other-langs"><span class="other-langs-label">In other languages</span>` +
+    I18N.langs
+      .map((l) => `<p lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}><strong>${esc(I18N.site.title[l])}</strong> — ${esc(I18N.site.subtitle[l])}. ${esc(I18N.site.description[l])}</p>`)
+      .join('') +
+    `</section>`;
 }
 
 for (const p of pages) {
@@ -398,6 +453,7 @@ const summarize = (a: ServerArticle, withDiagnostics = false) => ({
   question: a.question,
   lead: a.lead,
   terms: a.terms,
+  titleTranslations: Object.fromEntries(translationsOf(a.title)),
   url: `${SITE_URL}${a.url}`,
   apiUrl: `${SITE_URL}${a.apiUrl}`,
   markdownUrl: `${SITE_URL}/api/articles/${a.id}.md`,
@@ -516,7 +572,7 @@ for (const s of db.subChapters) {
 write('api/articles.json', { total: db.articles.length, articles: db.articles.map((a) => summarize(a)) });
 for (const a of db.articles) {
   const { searchTitle, searchTerms, searchLeadAndQuestion, searchBody, ...rest } = a;
-  write(`api/articles/${a.id}.json`, { ...rest, url: `${SITE_URL}${a.url}`, apiUrl: `${SITE_URL}${a.apiUrl}` });
+  write(`api/articles/${a.id}.json`, { ...rest, titleTranslations: Object.fromEntries(translationsOf(a.title)), url: `${SITE_URL}${a.url}`, apiUrl: `${SITE_URL}${a.apiUrl}` });
   write(`api/articles/${a.id}.md`, a.rawMarkdown);
 }
 
@@ -531,6 +587,7 @@ write('api/search-index.json', {
     question: a.question,
     lead: a.lead,
     terms: a.terms,
+    titleTranslations: Object.fromEntries(translationsOf(a.title)),
     apiUrl: `${SITE_URL}${a.apiUrl}`,
   })),
 });
@@ -673,7 +730,7 @@ write(
     `> Full text of the open-access reference "${BOOK_TITLE}" by ${db.meta.author}, ${db.meta.publisher} (${db.meta.year}). ` +
     `${db.counts.articles} articles across the human, built and natural systems. Each article's page: ${SITE_URL}/articles/<slug>/\n\n` +
     db.articles
-      .map((a) => `---\n\nSource: ${SITE_URL}${a.url}\nChapter: ${a.chapterTitle} › ${a.subChapterTitle}\n\n${a.rawMarkdown.trim()}\n`)
+      .map((a) => `---\n\nSource: ${SITE_URL}${a.url}\nChapter: ${a.chapterTitle} › ${a.subChapterTitle}\nTitle in other languages: ${translationsOf(a.title).map(([l, t]) => `${l}: ${t}`).join(' | ')}\n\n${a.rawMarkdown.trim()}\n`)
       .join('\n')
 );
 
@@ -684,6 +741,12 @@ write(
 > ${BOOK_TITLE} is an open-access reference for understanding spatial contexts across three overlapping systems: human, built and natural. Compiled and edited by ${db.meta.author}, published by ${db.meta.publisher} (${db.meta.year}).
 
 It holds ${db.counts.introParts} introduction parts, ${db.counts.chapters} chapters, ${db.counts.subChapters} sub-chapters and ${db.counts.articles} articles. Each article covers what the subject is, the six questions (what, why, how, who, when, where), what to look at and map, how to read it, quantities and indicators, scales, kinds of data source, patterns and pitfalls, and further reading.
+
+## In other languages
+${I18N.langs.map((l) => `- ${I18N.langNames[l]}: ${I18N.site.title[l]} — ${I18N.site.subtitle[l]}. ${I18N.site.description[l]}`).join('\n')}
+
+Search phrases this reference answers, by language:
+${ALL_LANGS.map((l) => `- ${I18N.langNames[l]}: ${(I18N.site.keywords[l] || []).join(', ')}`).join('\n')}
 
 ## Machine-readable
 - [Full text](${SITE_URL}/llms-full.txt): every article as Markdown in one file
@@ -700,8 +763,8 @@ ${db.introParts.map((p) => `- [${p.title}](${SITE_URL}${toPath(p.id)})`).join('\
 ${db.chapters
   .map(
     (c) =>
-      `- [${c.title}](${SITE_URL}${toPath(c.id)}): ${c.strap}\n` +
-      c.subChapters.map((s) => `  - [${s.title}](${SITE_URL}${toPath(s.id)})`).join('\n')
+      `- [${c.title}](${SITE_URL}${toPath(c.id)}): ${c.strap} (${translationsOf(c.title).map(([, t]) => t).join(' · ')})\n` +
+      c.subChapters.map((s) => `  - [${s.title}](${SITE_URL}${toPath(s.id)}) (${translationsOf(s.title).map(([, t]) => t).join(' · ')})`).join('\n')
   )
   .join('\n')}
 
