@@ -1,5 +1,12 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { parseContent, slugify } from './parser';
+import OtherLanguages from './components/OtherLanguages';
+import i18nTitles from './i18n/titles.json';
+
+/** Article titles in ar, zh, de, fr, es, ru, lower-cased, for multilingual search. */
+const TRANSLATED_TITLES: Record<string, string> = Object.fromEntries(
+  Object.entries(i18nTitles.titles as Record<string, string[]>).map(([en, tr]) => [en, tr.join(' ').toLowerCase()])
+);
 import { toPath, pathToId, navigate, upgradeLegacyHash, installLinkInterceptor, LOCATION_EVENT } from './routes';
 import { BookData, Article } from './types';
 import { Header } from './components/Header';
@@ -168,12 +175,13 @@ export default function App() {
     const matched: { art: Article; tier: number }[] = [];
 
     for (const art of bookData.articles) {
-      const titleMatch = words.every((w) => art.searchTitle.includes(w));
+      const translated = TRANSLATED_TITLES[art.title] || '';
+      const titleMatch = words.every((w) => art.searchTitle.includes(w) || translated.includes(w));
       const termsMatch = words.every((w) => art.searchTerms.some((t) => t.includes(w)));
       const leadMatch = words.every((w) => art.searchLeadAndQuestion.includes(w));
       const bodyMatch = words.every((w) => art.searchBody.includes(w));
 
-      const allText = `${art.searchTitle} ${art.searchTerms.join(' ')} ${art.searchLeadAndQuestion} ${art.searchBody}`;
+      const allText = `${art.searchTitle} ${translated} ${art.searchTerms.join(' ')} ${art.searchLeadAndQuestion} ${art.searchBody}`;
       const allMatch = words.every((w) => allText.includes(w));
 
       if (!allMatch) continue;
@@ -752,6 +760,8 @@ export default function App() {
                     ))
                   )}
 
+                  <OtherLanguages title={currentIntroPart.title} />
+
                   <nav className="pager">
                     {currentIntroPart.prevId ? (
                       <a
@@ -951,6 +961,8 @@ export default function App() {
                     </p>
                   ))}
 
+                  <OtherLanguages title={currentChapter.title} />
+
                   <nav className="pager">
                     {currentChapter.prevId ? (
                       <a
@@ -1125,6 +1137,8 @@ export default function App() {
                     </>
                   )}
 
+                  <OtherLanguages title={currentSubChapter.title} />
+
                   <nav className="pager">
                     {currentSubChapter.prevId ? (
                       <a
@@ -1289,6 +1303,8 @@ export default function App() {
                       </div>
                     </>
                   )}
+
+                  <OtherLanguages title={currentArticle.title} />
 
                   <nav className="pager">
                     {currentArticle.prevId ? (
