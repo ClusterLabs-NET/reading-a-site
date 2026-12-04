@@ -667,7 +667,7 @@ const endpointRows: Array<[string, string]> = [
 ];
 const guide = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>API — ${BOOK_TITLE}</title><link rel="icon" href="/favicon.png" />
+<title>API — ${BOOK_TITLE}</title><link rel="icon" type="image/png" href="/favicon.png?v=2" />
 <link rel="canonical" href="${SITE_URL}/api/" />
 <style>
 body{font:16px/1.6 "Source Sans 3",system-ui,sans-serif;max-width:860px;margin:40px auto;padding:0 20px;color:#1d2329}
