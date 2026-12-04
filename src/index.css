@@ -422,3 +422,5 @@ mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2
 .langsel:hover { border-color: var(--link); }
 [dir=rtl] .langsel { padding: 7px 12px 7px 32px; background-position: left 12px center; }
 .mobile-top-actions { display: flex; align-items: center; gap: 10px; }
+.info-modal-backdrop[hidden] { display: none; }
+.foot .names a { color: var(--muted); }
