@@ -454,6 +454,8 @@ const translatedPages = buildTranslatedPages({
   langNames: I18N.langNames,
   site: I18N.site,
   gscToken: GSC_TOKEN,
+  // Same stylesheet as the reader, so translated pages share its layout.
+  stylesheet: (template.match(/<link rel="stylesheet"[^>]*href="\/assets\/[^"]+\.css"[^>]*>/g) || []).join('\n'),
 });
 for (const tp of translatedPages) write(langPath(tp.lang, tp.id).replace(/^\//, '') + 'index.html', tp.html);
 console.log(`✓ translated ${translatedPages.length} pages into ${TRANSLATED_LANGS.length} languages`);

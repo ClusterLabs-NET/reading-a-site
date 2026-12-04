@@ -9,8 +9,9 @@
  * (the "**Strap:**", "**Question:**" and "**Keywords:**" labels stay in English;
  * they are field names and are shown in the page's language).
  *
- * The pages are plain static HTML (no reader script), so they load fast and
- * search engines index exactly what a reader sees.
+ * The pages are static HTML that reuse the reader's stylesheet and layout
+ * (top bar, contents sidebar, "on this page" column), so switching language
+ * keeps the same frame. Arabic pages are mirrored right to left.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,11 +68,12 @@ interface Parsed {
   keywords?: string[];
   html: string;
   firstPara: string;
+  headings: Array<{ id: string; title: string }>;
 }
 
 /** Render one page body (content.md dialect) to HTML. */
-function renderBody(md: string, ui: UI): Parsed {
-  const out: Parsed = { html: '', firstPara: '' };
+function renderBody(md: string): Parsed {
+  const out: Parsed = { html: '', firstPara: '', headings: [] };
   const lines = md.split('\n');
   const html: string[] = [];
   let i = 0;
@@ -86,7 +88,13 @@ function renderBody(md: string, ui: UI): Parsed {
       i++;
       continue;
     }
-    if ((m = line.match(/^#{3,4}\s+(.*)$/))) { html.push(`<h2>${inline(m[1])}</h2>`); i++; continue; }
+    if ((m = line.match(/^#{3,4}\s+(.*)$/))) {
+      const id = `sec-${out.headings.length + 1}`;
+      out.headings.push({ id, title: m[1] });
+      html.push(`<h2 id="${id}">${inline(m[1])}</h2>`);
+      i++;
+      continue;
+    }
     if ((m = line.match(/^!\[[^\]]*\]\(([^)]+)\)/))) {
       html.push(`<figure><img src="/${esc(m[1].replace(/^\//, ''))}" alt="" loading="lazy" /></figure>`);
       i++;
@@ -101,7 +109,7 @@ function renderBody(md: string, ui: UI): Parsed {
       }
       const [head, ...body] = rows;
       html.push(
-        `<div class="table"><table><thead><tr>${head.map((h) => `<th>${inline(h)}</th>`).join('')}</tr></thead>` +
+        `<div class="tablewrap"><table><thead><tr>${head.map((h) => `<th>${inline(h)}</th>`).join('')}</tr></thead>` +
           `<tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       );
       continue;
@@ -117,9 +125,6 @@ function renderBody(md: string, ui: UI): Parsed {
     if (!out.firstPara) out.firstPara = line;
     html.push(`<p>${inline(line)}</p>`);
     i++;
-  }
-  if (out.keywords?.length) {
-    html.push(`<h2>${esc(ui.keywords)}</h2><p class="keywords">${out.keywords.map(esc).join(' · ')}</p>`);
   }
   out.html = html.join('\n');
   return out;
@@ -137,40 +142,33 @@ function readSource(lang: string): Record<string, string> {
   return pages;
 }
 
-const CSS = `
-:root{--paper:#fcfcfd;--panel:#f2f4f7;--ink:#1b232b;--muted:#5a6672;--rule:#d7dce3;--link:#1a5876;
---display:"Source Serif 4",Georgia,"Times New Roman",serif;--body:"Source Sans 3","Segoe UI",system-ui,-apple-system,Arial,sans-serif}
-@media (prefers-color-scheme:dark){:root{--paper:#12171c;--panel:#1a2129;--ink:#e3e8ed;--muted:#97a4b0;--rule:#2b353f;--link:#86c5e0;color-scheme:dark}}
-[lang=ar]{--display:"Noto Naskh Arabic","Source Serif 4",serif;--body:"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif}
-[lang=zh]{--display:"Source Serif 4","Noto Serif SC","Songti SC",serif;--body:"Source Sans 3","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
-*{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.7}
-[lang=ar] body{font-size:18px;line-height:1.9}
-a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
-.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 24px;background:var(--paper);border-bottom:1px solid var(--rule)}
-.brand{display:flex;align-items:center;gap:12px;color:var(--ink)}.brand img{height:32px;width:auto}
-.brand .sep{width:1px;height:22px;background:var(--rule)}
-.brand .name{font-family:var(--display);font-weight:600;font-size:19px}
-.langs{margin-inline-start:auto;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
-.langs a[aria-current]{color:var(--ink);font-weight:600}
-.wrap{max-width:780px;margin:0 auto;padding:28px 24px 64px}
-.crumbs{font-size:14px;color:var(--muted);margin-bottom:10px}.crumbs a{color:var(--muted)}
-h1{font-family:var(--display);font-weight:600;font-size:36px;line-height:1.25;margin:0 0 10px}
-h2{font-family:var(--display);font-weight:600;font-size:22px;margin:36px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--rule)}
-h3{font-family:var(--display);font-weight:600;font-size:19px;margin:24px 0 6px}
-.lead{font-size:19px;color:var(--muted)}.question{font-size:19px;font-style:italic;color:var(--muted)}
-[lang=ar] .question,[lang=zh] .question{font-style:normal}
-.keywords{font-size:15px;color:var(--muted)}
-blockquote{margin:20px 0;padding:4px 18px;border-inline-start:3px solid var(--rule);color:var(--muted);font-style:italic}
-.sig{margin:2px 0;color:var(--muted);font-style:italic}
-.table{overflow-x:auto;margin:16px 0}table{border-collapse:collapse;width:100%;font-size:15px}
-th,td{border:1px solid var(--rule);padding:7px 10px;text-align:start;vertical-align:top}th{background:var(--panel);font-weight:600}
-figure{margin:20px 0}figure img{max-width:100%;height:auto}
-ul.toc{padding-inline-start:20px}ul.toc li{margin:4px 0}
-.en{font-size:13px;color:var(--muted)}
+/**
+ * Additions to the reader's stylesheet: fonts per script, the language menu,
+ * links in the "on this page" column, and a mirrored layout for Arabic.
+ */
+const EXTRA_CSS = `
+html[lang=ar]{--display:"Noto Naskh Arabic","Source Serif 4",serif;--body:"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif}
+html[lang=ar] body{font-size:18px}
+html[lang=zh]{--display:"Source Serif 4","Noto Serif SC","Songti SC",serif;--body:"Source Sans 3","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+html[lang=ar] .question,html[lang=zh] .question{font-style:normal}
+.langsel{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:7px 8px;flex-shrink:0}
+.toc a{display:block;padding:4px 0;line-height:1.35}
+.chips span{border:1px solid var(--rule);background:var(--panel);border-radius:999px;padding:2px 11px;font-size:14px}
 .note{margin-top:40px;padding:12px 14px;background:var(--panel);border-radius:6px;font-size:14px;color:var(--muted)}
-footer{border-top:1px solid var(--rule);padding:18px 24px;font-size:13.5px;color:var(--muted);text-align:center}
-@media (max-width:640px){h1{font-size:28px}.wrap{padding:20px 16px 48px}.bar{padding:10px 16px}.langs{margin-inline-start:0;width:100%}}
+.en{font-size:13px;color:var(--muted)}
+[dir=rtl] .side{border-right:0;border-left:1px solid var(--rule);padding:14px 14px 40px 10px}
+[dir=rtl] .side summary,[dir=rtl] .side>details>summary{margin-left:0;margin-right:14px}
+[dir=rtl] .side details details{margin-left:0;margin-right:10px}
+[dir=rtl] .side .arts{margin:0 22px 6px 0;border-left:0;border-right:1px solid var(--rule);padding-left:0;padding-right:4px}
+[dir=rtl] .side a[data-indent]{margin-left:0!important;margin-right:22px}
+[dir=rtl] .toc{border-left:0;border-right:1px solid var(--rule);padding-left:0;padding-right:14px;justify-self:start}
+[dir=rtl] .searchbox{margin-left:0;margin-right:auto}
+[dir=rtl] ul{padding-left:0;padding-right:24px}
+[dir=rtl] th,[dir=rtl] td{text-align:right}
+[dir=rtl] blockquote{padding:4px 20px 4px 0;border-left:0;border-right:3px solid var(--rule)}
+[dir=rtl] .sig{text-align:left}
+[dir=rtl] .pager .next{text-align:left}
+@media (max-width:1024px){[dir=rtl] .side{left:auto;right:0;transform:translateX(102%)}}
 `;
 
 export interface TranslatedPage {
@@ -185,6 +183,8 @@ export function buildTranslatedPages(opts: {
   titles: Record<string, string[]>;
   langNames: Record<string, string>;
   site: Record<'title' | 'subtitle' | 'description', Record<string, string>> & { keywords: Record<string, string[]> };
+  /** The reader's built stylesheet tag(s), taken from dist/index.html. */
+  stylesheet: string;
   gscToken?: string;
 }): TranslatedPage[] {
   const { db, siteUrl, titles, langNames, site } = opts;
@@ -199,10 +199,48 @@ export function buildTranslatedPages(opts: {
     const src = readSource(lang);
     const missing = ids.filter((id) => id !== 'home' && !src[id]);
     if (missing.length) throw new Error(`src/i18n/pages/${lang}.md is missing: ${missing.join(', ')}`);
-    const parsed: Record<string, Parsed> = Object.fromEntries(ids.filter((id) => id !== 'home').map((id) => [id, renderBody(src[id], ui)]));
+    const parsed: Record<string, Parsed> = Object.fromEntries(ids.filter((id) => id !== 'home').map((id) => [id, renderBody(src[id])]));
     const bookTitle = site.title[lang];
     const dir = lang === 'ar' ? 'rtl' : 'ltr';
-    const a = (id: string, text: string) => `<a href="${langPath(lang, id)}">${esc(text)}</a>`;
+    const a = (id: string, text: string, cls = '') => `<a href="${langPath(lang, id)}"${cls ? ` class="${cls}"` : ''}>${esc(text)}</a>`;
+    const keywordsHtml = (kw?: string[]) =>
+      kw?.length ? `<h2 id="sec-keywords">${esc(ui.keywords)}</h2><div class="chips">${kw.map((k) => `<span>${esc(k)}</span>`).join('')}</div>` : '';
+    const pager = (items: Array<[string, string, string, string] | null>) =>
+      `<nav class="pager">${items
+        .map((x) => (x ? `<a class="${x[0]}" href="${langPath(lang, x[1])}"><small>${esc(x[2])}</small>${esc(x[3])}</a>` : '<span></span>'))
+        .join('')}</nav>`;
+
+    /** Contents sidebar, same structure as the reader's, with the current page open and highlighted. */
+    const sidebar = (current: string) => {
+      const on = (id: string) => (id === current ? 'on' : '');
+      const inChapter = (c: DB['chapters'][number]) => c.id === current || c.subChapters.some((s) => s.id === current);
+      return (
+        `<nav class="side" aria-label="${esc(ui.contents)}">` +
+        a('home', ui.home, `top ${on('home')}`) +
+        `<details${current.startsWith('intro-') ? ' open' : ''}><summary>${esc(ui.introduction)}</summary><div class="arts">` +
+        db.introParts.map((p) => a(p.id, tt(p.title), on(p.id))).join('') +
+        `</div></details>` +
+        `<div class="cap">${esc(ui.chapters)}</div>` +
+        db.chapters
+          .map(
+            (c) =>
+              `<details${inChapter(c) ? ' open' : ''}><summary>${esc(tt(c.title))}</summary>` +
+              `<a href="${langPath(lang, c.id)}" class="${on(c.id)}" data-indent style="margin-left:22px">${esc(tt(c.title))}</a>` +
+              c.subChapters
+                .map(
+                  (s) =>
+                    `<details${s.id === current ? ' open' : ''}><summary>${esc(tt(s.title))} <span class="count">${s.articles.length}</span></summary><div class="arts">` +
+                    a(s.id, tt(s.title), on(s.id)) +
+                    s.articles.map((art) => `<a href="${toPath(art.id)}" hreflang="en">${esc(tt(art.title))}</a>`).join('') +
+                    `</div></details>`
+                )
+                .join('') +
+              `</details>`
+          )
+          .join('') +
+        `</nav>`
+      );
+    };
 
     const shell = (p: {
       id: string;
@@ -212,6 +250,7 @@ export function buildTranslatedPages(opts: {
       body: string;
       crumbs: Array<[string, string]>;
       keywords?: string[];
+      toc: Array<{ id: string; title: string }>;
       schemaType: string;
     }) => {
       const url = `${siteUrl}${langPath(lang, p.id)}`;
@@ -243,15 +282,16 @@ export function buildTranslatedPages(opts: {
             : []),
         ],
       };
-      const switcher =
-        `<nav class="langs" aria-label="${esc(ui.languages)}">` +
+      const langMenu =
+        `<select class="langsel" aria-label="${esc(ui.languages)}" onchange="location.href=this.value">` +
         ['en', ...TRANSLATED_LANGS]
-          .map((l) => `<a href="${langPath(l, p.id)}" hreflang="${l}" lang="${l}"${l === lang ? ' aria-current="page"' : ''}>${esc(langNames[l])}</a>`)
+          .map((l) => `<option value="${langPath(l, p.id)}" lang="${l}"${l === lang ? ' selected' : ''}>${esc(langNames[l])}</option>`)
           .join('') +
-        `</nav>`;
+        `</select>`;
       const crumbs = p.crumbs.length
-        ? `<nav class="crumbs">${p.crumbs.map(([cid, name]) => a(cid, name)).join(' › ')}</nav>`
+        ? `<div class="crumbs">${p.crumbs.map(([cid, name]) => a(cid, name)).join('<span>›</span>')}</div>`
         : '';
+      const hasToc = p.toc.length > 0;
       return `<!doctype html>
 <html lang="${lang}" dir="${dir}">
 <head>
@@ -260,6 +300,8 @@ export function buildTranslatedPages(opts: {
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.description)}" />
 ${p.keywords?.length ? `<meta name="keywords" content="${esc(p.keywords.slice(0, 40).join(', '))}" />\n` : ''}<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+<meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#12171c" media="(prefers-color-scheme: dark)" />
 <link rel="canonical" href="${url}" />
 ${hreflangLinks(siteUrl, p.id).join('\n')}
 <meta property="og:type" content="${p.schemaType === 'WebSite' ? 'website' : 'article'}" />
@@ -273,18 +315,36 @@ ${hreflangLinks(siteUrl, p.id).join('\n')}
 ${opts.gscToken ? `<meta name="google-site-verification" content="${esc(opts.gscToken)}" />\n` : ''}<link rel="icon" type="image/png" href="/favicon.png?v=2" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
 <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=Source+Serif+4:opsz,wght@8..60,600${lang === 'ar' ? '&family=Noto+Naskh+Arabic:wght@400;600' : ''}&display=swap" rel="stylesheet" />
-<style>${CSS.replace(/\n/g, '')}</style>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400;1,600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap${lang === 'ar' ? '&family=Noto+Naskh+Arabic:wght@400;600' : ''}" rel="stylesheet" />
+${opts.stylesheet}
+<style>${EXTRA_CSS.replace(/\n/g, '')}</style>
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
 </head>
-<body>
-<header class="bar"><a class="brand" href="${langPath(lang, 'home')}"><img src="/cluster-labs-logo.png" alt="Cluster Labs" /><span class="sep"></span><span class="name">${esc(bookTitle)}</span></a>${switcher}</header>
-<main class="wrap">
+<body${p.id === 'home' ? ' class="is-home"' : ''}>
+<header class="bar">
+<div class="bar-mobile-top"><a class="mobile-logo-link" href="https://clusterlabs.net" target="_blank" rel="noopener"><img alt="Cluster Labs" src="/cluster-labs-logo.png" /></a>${langMenu}</div>
+<div class="bar-second-row">
+<div class="bar-main-row">
+<button class="menu" type="button" aria-label="${esc(ui.contents)}" onclick="document.body.classList.toggle('nav-open')"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span></button>
+<div class="brand"><a class="desktop-logo-link desktop-only" href="https://clusterlabs.net" target="_blank" rel="noopener"><img alt="Cluster Labs" src="/cluster-labs-logo.png" /></a><span class="sep desktop-sep desktop-only"></span><a class="name" href="${langPath(lang, 'home')}">${esc(bookTitle)}</a></div>
+</div>
+<form class="searchbox" role="search" action="/search/" method="get"><input type="search" name="q" placeholder="${esc(ui.search)}" aria-label="${esc(ui.search)}" /></form>
+<div class="desktop-actions">${langMenu}</div>
+</div>
+</header>
+<div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
+<div class="shell">
+${sidebar(p.id)}
+<div class="content${hasToc ? ' has-toc' : ''}">
+<div class="col"><main>
 ${crumbs}
 ${p.body}
 <p class="note">${esc(ui.machineNote)} <a href="${toPath(p.id)}" hreflang="en" lang="en">${esc(ui.readInEnglish)}</a></p>
-</main>
-<footer>${esc(ui.rights)}</footer>
+<footer class="foot"><p class="rights">${esc(ui.rights)}</p></footer>
+</main></div>
+${hasToc ? `<aside class="toc" aria-label="${esc(ui.onThisPage)}"><div class="cap">${esc(ui.onThisPage)}</div>${p.toc.map((h) => `<a href="#${h.id}">${esc(h.title)}</a>`).join('')}</aside>` : ''}
+</div>
+</div>
 </body>
 </html>
 `;
@@ -292,7 +352,7 @@ ${p.body}
 
     const homeCrumb: [string, string] = ['home', bookTitle];
 
-    // Home
+    // Home: title page, then the three systems as cards, like the reader's home.
     pages.push({
       lang,
       id: 'home',
@@ -303,27 +363,32 @@ ${p.body}
         description: site.description[lang],
         keywords: site.keywords[lang],
         crumbs: [],
+        toc: [],
         schemaType: 'WebSite',
         body:
-          `<h1>${esc(bookTitle)}</h1><p class="lead">${esc(site.subtitle[lang])}</p>` +
-          `<p>${esc(ui.byline)}</p><p>${esc(site.description[lang])}</p>` +
-          `<figure><img src="/three-systems-diagram.png" alt="${esc(tt('The Three Systems'))}" /></figure>` +
-          `<h2>${esc(ui.introduction)}</h2><ul class="toc">${db.introParts.map((p) => `<li>${a(p.id, tt(p.title))}</li>`).join('')}</ul>` +
+          `<section class="hero"><h1>${esc(bookTitle)}</h1><p class="eyebrow">Cluster Labs</p>` +
+          `<img class="diagram" alt="${esc(tt('The Three Systems'))}" src="/three-systems-diagram.png" />` +
+          `<p class="sub">${esc(site.subtitle[lang])}</p><p class="by">${esc(ui.byline)}</p>` +
+          `<p class="blurb">${esc(site.description[lang])}</p></section>` +
+          `<div class="systems">` +
           db.chapters
             .map(
               (c) =>
-                `<h2>${a(c.id, tt(c.title))}</h2>` +
-                (parsed[c.id].strap ? `<p>${esc(parsed[c.id].strap!)}</p>` : '') +
-                `<ul class="toc">${c.subChapters.map((s) => `<li>${a(s.id, tt(s.title))}</li>`).join('')}</ul>`
+                `<a class="sys" href="${langPath(lang, c.id)}"><h3>${esc(tt(c.title))}</h3>` +
+                `<p>${esc(parsed[c.id].strap || '')}</p>` +
+                `<span class="meta"><span>${c.subChapters.length} · ${c.articlesCount}</span><span aria-hidden="true">${dir === 'rtl' ? '←' : '→'}</span></span></a>`
             )
-            .join(''),
+            .join('') +
+          `</div>`,
       }),
     });
 
     // Introduction parts
-    for (const p of db.introParts) {
+    db.introParts.forEach((p, idx) => {
       const pr = parsed[p.id];
       const h1 = tt(p.title);
+      const prev = db.introParts[idx - 1];
+      const next = db.introParts[idx + 1] ? db.introParts[idx + 1] : null;
       pages.push({
         lang,
         id: p.id,
@@ -332,19 +397,22 @@ ${p.body}
           title: `${h1} — ${bookTitle}`,
           h1,
           description: clip(pr.firstPara),
-          crumbs: [homeCrumb, ['intro-foreword', ui.introduction]].filter(([cid]) => cid !== p.id) as Array<[string, string]>,
+          crumbs: [homeCrumb],
+          toc: pr.headings,
           schemaType: 'WebPage',
           body:
-            `<h1>${esc(h1)}</h1>\n${pr.html}` +
-            `<h2>${esc(ui.introduction)}</h2><ul class="toc">${db.introParts
-              .map((q) => `<li>${q.id === p.id ? `<strong>${esc(tt(q.title))}</strong>` : a(q.id, tt(q.title))}</li>`)
-              .join('')}</ul>`,
+            `<h1>${esc(h1)}</h1>\n<div class="foreword">${pr.html}</div>` +
+            pager([
+              prev ? ['prev', prev.id, '←', tt(prev.title)] : null,
+              ['up', 'home', '↑', bookTitle],
+              next ? ['next', next.id, '→', tt(next.title)] : ['next', db.chapters[0].id, '→', tt(db.chapters[0].title)],
+            ]),
         }),
       });
-    }
+    });
 
     // Chapters and sub-chapters
-    for (const c of db.chapters) {
+    db.chapters.forEach((c, ci) => {
       const pc = parsed[c.id];
       const ch = tt(c.title);
       pages.push({
@@ -357,19 +425,34 @@ ${p.body}
           description: clip(pc.strap || pc.firstPara),
           keywords: pc.keywords,
           crumbs: [homeCrumb],
+          toc: [...pc.headings, { id: 'sec-subs', title: ui.subChapters }, ...(pc.keywords?.length ? [{ id: 'sec-keywords', title: ui.keywords }] : [])],
           schemaType: 'CollectionPage',
           body:
             `<h1>${esc(ch)}</h1>` +
             (pc.strap ? `<p class="lead">${esc(pc.strap)}</p>` : '') +
             `\n${pc.html}` +
-            `<h2>${esc(ui.subChapters)}</h2><ul class="toc">${c.subChapters
-              .map((s) => `<li>${a(s.id, tt(s.title))}${parsed[s.id].question ? ` — <span class="en">${esc(parsed[s.id].question!)}</span>` : ''}</li>`)
-              .join('')}</ul>`,
+            `<h2 id="sec-subs">${esc(ui.subChapters)}</h2>` +
+            c.subChapters
+              .map((s) => `<p class="sublist"><b>${a(s.id, tt(s.title))}</b>${parsed[s.id].question ? ` — ${esc(parsed[s.id].question!)}` : ''}</p>`)
+              .join('') +
+            keywordsHtml(pc.keywords) +
+            pager([
+              db.chapters[ci - 1] ? ['prev', db.chapters[ci - 1].id, '←', tt(db.chapters[ci - 1].title)] : null,
+              ['up', 'home', '↑', bookTitle],
+              ['next', c.subChapters[0].id, '→', tt(c.subChapters[0].title)],
+            ]),
         }),
       });
-      for (const s of c.subChapters) {
+      c.subChapters.forEach((s, si) => {
         const ps = parsed[s.id];
         const sh = tt(s.title);
+        const nextSub = c.subChapters[si + 1] || (db.chapters[ci + 1] ? null : undefined);
+        const nextItem: [string, string, string, string] | null = c.subChapters[si + 1]
+          ? ['next', c.subChapters[si + 1].id, '→', tt(c.subChapters[si + 1].title)]
+          : db.chapters[ci + 1]
+            ? ['next', db.chapters[ci + 1].id, '→', tt(db.chapters[ci + 1].title)]
+            : null;
+        void nextSub;
         pages.push({
           lang,
           id: s.id,
@@ -380,23 +463,30 @@ ${p.body}
             description: clip(`${ps.question ? ps.question + ' ' : ''}${ps.firstPara}`),
             keywords: ps.keywords,
             crumbs: [homeCrumb, [c.id, ch]],
+            toc: [...ps.headings, { id: 'sec-articles', title: ui.articles }, ...(ps.keywords?.length ? [{ id: 'sec-keywords', title: ui.keywords }] : [])],
             schemaType: 'CollectionPage',
             body:
               `<h1>${esc(sh)}</h1>` +
               (ps.question ? `<p class="question">${esc(ps.question)}</p>` : '') +
               `\n${ps.html}` +
-              `<h2>${esc(ui.articles)}</h2><p class="keywords">${esc(ui.articlesInEnglish)}</p><ul class="toc">` +
+              `<h2 id="sec-articles">${esc(ui.articles)}</h2><p class="en">${esc(ui.articlesInEnglish)}</p><ul>` +
               s.articles
                 .map((art) => {
                   const t = titles[art.title]?.[li];
                   return `<li><a href="${toPath(art.id)}" hreflang="en">${esc(t || art.title)}</a>${t ? ` <span class="en" lang="en" dir="ltr">(${esc(art.title)})</span>` : ''}</li>`;
                 })
                 .join('') +
-              `</ul>`,
+              `</ul>` +
+              keywordsHtml(ps.keywords) +
+              pager([
+                c.subChapters[si - 1] ? ['prev', c.subChapters[si - 1].id, '←', tt(c.subChapters[si - 1].title)] : null,
+                ['up', c.id, '↑', ch],
+                nextItem,
+              ]),
           }),
         });
-      }
-    }
+      });
+    });
   }
   return pages;
 }

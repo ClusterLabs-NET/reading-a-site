@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { toPath } from '../routes';
+import LanguageMenu from './LanguageMenu';
 import { trackButtonClick, trackNavigationClick } from '../utils/analytics';
 
 interface HeaderProps {
@@ -56,6 +57,8 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <img className="logo-dark" alt="Cluster Labs" src="/cluster-labs-logo.png" />
         </a>
+        <span className="mobile-top-actions">
+          <LanguageMenu />
         <button
           type="button"
           className="info-btn"
@@ -68,6 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
         >
           i
         </button>
+        </span>
       </div>
 
       {/* Second Header on Mobile/Pad (inline via display:contents on Desktop) */}
@@ -130,6 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Desktop info button on far right (hidden on mobile/pad) */}
       <div className="bar-actions desktop-actions">
+        <LanguageMenu />
         <button
           type="button"
           className="info-btn"
