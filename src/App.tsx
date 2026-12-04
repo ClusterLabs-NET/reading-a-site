@@ -760,7 +760,7 @@ export default function App() {
                     ))
                   )}
 
-                  <OtherLanguages title={currentIntroPart.title} />
+                  <OtherLanguages title={currentIntroPart.title} pageId={currentIntroPart.id} />
 
                   <nav className="pager">
                     {currentIntroPart.prevId ? (
@@ -961,7 +961,7 @@ export default function App() {
                     </p>
                   ))}
 
-                  <OtherLanguages title={currentChapter.title} />
+                  <OtherLanguages title={currentChapter.title} pageId={currentChapter.id} />
 
                   <nav className="pager">
                     {currentChapter.prevId ? (
@@ -1137,7 +1137,7 @@ export default function App() {
                     </>
                   )}
 
-                  <OtherLanguages title={currentSubChapter.title} />
+                  <OtherLanguages title={currentSubChapter.title} pageId={currentSubChapter.id} />
 
                   <nav className="pager">
                     {currentSubChapter.prevId ? (
