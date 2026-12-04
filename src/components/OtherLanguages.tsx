@@ -1,7 +1,7 @@
 import i18n from '../i18n/titles.json';
 import { toPath } from '../routes';
 
-type Lang = 'ar' | 'zh' | 'de' | 'fr' | 'es' | 'ru';
+type Lang = 'ar' | 'zh' | 'de' | 'fr' | 'es' | 'ru' | 'it' | 'el' | 'hi' | 'ja';
 const LANGS = i18n.langs as Lang[];
 const NAMES = i18n.langNames as Record<string, string>;
 const TITLES = i18n.titles as Record<string, string[]>;
