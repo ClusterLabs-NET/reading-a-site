@@ -2,6 +2,9 @@ import React from 'react';
 import { toPath } from '../routes';
 import { Frontmatter } from '../types';
 import { trackNavigationClick } from '../utils/analytics';
+import i18n from '../i18n/titles.json';
+
+const SITE_TITLES = i18n.site.title as Record<string, string>;
 
 export const Footer: React.FC<{
   meta: Frontmatter;
@@ -9,6 +12,13 @@ export const Footer: React.FC<{
   return (
     <footer className="foot">
       <p className="rights">© {meta.year} Cluster Labs. All rights reserved.</p>
+      <p className="names" aria-label="The book's title in other languages">
+        {i18n.langs.map((l) => (
+          <span key={l} lang={l} dir={l === 'ar' ? 'rtl' : 'ltr'}>
+            {SITE_TITLES[l]}
+          </span>
+        ))}
+      </p>
       <p>
         {meta.title}: {meta.subtitle}. First draft. Compiled with the help of language models; the reading lists are not yet verified.{' '}
         <a
