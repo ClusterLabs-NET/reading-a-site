@@ -410,5 +410,15 @@ mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2
 .foot .names { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
 
 /* language menu in the top bar */
-.langsel { font: inherit; font-size: 14px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
+.langsel {
+  -webkit-appearance: none; appearance: none;
+  font: inherit; font-size: 14px; line-height: 1.2; color: var(--ink);
+  min-width: 118px; padding: 7px 32px 7px 12px;
+  background-color: var(--panel);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235a6672' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 10px 6px;
+  border: 1px solid var(--rule); border-radius: 6px; cursor: pointer;
+}
+.langsel:hover { border-color: var(--link); }
+[dir=rtl] .langsel { padding: 7px 12px 7px 32px; background-position: left 12px center; }
 .mobile-top-actions { display: flex; align-items: center; gap: 10px; }

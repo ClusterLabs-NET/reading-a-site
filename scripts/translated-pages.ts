@@ -151,7 +151,6 @@ html[lang=ar]{--display:"Noto Naskh Arabic","Source Serif 4",serif;--body:"Noto 
 html[lang=ar] body{font-size:18px}
 html[lang=zh]{--display:"Source Serif 4","Noto Serif SC","Songti SC",serif;--body:"Source Sans 3","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 html[lang=ar] .question,html[lang=zh] .question{font-style:normal}
-.langsel{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:7px 8px;flex-shrink:0}
 .toc a{display:block;padding:4px 0;line-height:1.35}
 .chips span{border:1px solid var(--rule);background:var(--panel);border-radius:999px;padding:2px 11px;font-size:14px}
 .note{margin-top:40px;padding:12px 14px;background:var(--panel);border-radius:6px;font-size:14px;color:var(--muted)}
