@@ -35,7 +35,13 @@
     "az": "المقالات من الألف إلى الياء",
     "kwIndex": "الكلمات المفتاحية",
     "resources": "المصادر",
-    "inEnglish": "بالإنجليزية"
+    "inEnglish": "بالإنجليزية",
+    "indexes": "الفهارس",
+    "kwNote": "كل كلمة مفتاحية مع المقالات التي تستخدمها. المقالات متاحة حالياً باللغة الإنجليزية.",
+    "refsNote": "المراجع مدرجة بلغتها الأصلية، كما نُشرت.",
+    "generalRefs": "مراجع عامة",
+    "worksCited": "الأعمال المستشهد بها",
+    "citedIn": "مذكور في:"
   },
   "zh": {
     "introduction": "引言",
@@ -73,7 +79,13 @@
     "az": "条目索引（A–Z）",
     "kwIndex": "关键词",
     "resources": "参考资源",
-    "inEnglish": "英文"
+    "inEnglish": "英文",
+    "indexes": "索引",
+    "kwNote": "每个关键词及使用它的条目。条目目前为英文版。",
+    "refsNote": "参考文献按原出版语言列出。",
+    "generalRefs": "通用参考文献",
+    "worksCited": "引用文献",
+    "citedIn": "引用于："
   },
   "de": {
     "introduction": "Einführung",
@@ -111,7 +123,13 @@
     "az": "Artikel von A bis Z",
     "kwIndex": "Schlagwörter",
     "resources": "Quellen",
-    "inEnglish": "Englisch"
+    "inEnglish": "Englisch",
+    "indexes": "Register",
+    "kwNote": "Jedes Schlagwort mit den Artikeln, in denen es vorkommt. Die Artikel liegen derzeit auf Englisch vor.",
+    "refsNote": "Die Quellen sind in ihrer Originalsprache aufgeführt, wie sie veröffentlicht wurden.",
+    "generalRefs": "Allgemeine Literatur",
+    "worksCited": "Zitierte Werke",
+    "citedIn": "zitiert in:"
   },
   "fr": {
     "introduction": "Introduction",
@@ -149,7 +167,13 @@
     "az": "Articles de A à Z",
     "kwIndex": "Mots-clés",
     "resources": "Ressources",
-    "inEnglish": "anglais"
+    "inEnglish": "anglais",
+    "indexes": "Index",
+    "kwNote": "Chaque mot-clé avec les articles qui l'emploient. Les articles sont pour l'instant en anglais.",
+    "refsNote": "Les références sont données dans leur langue de publication originale.",
+    "generalRefs": "Références générales",
+    "worksCited": "Ouvrages cités",
+    "citedIn": "cité dans :"
   },
   "es": {
     "introduction": "Introducción",
@@ -187,7 +211,13 @@
     "az": "Artículos de la A a la Z",
     "kwIndex": "Palabras clave",
     "resources": "Recursos",
-    "inEnglish": "inglés"
+    "inEnglish": "inglés",
+    "indexes": "Índices",
+    "kwNote": "Cada palabra clave con los artículos que la usan. Por ahora los artículos están en inglés.",
+    "refsNote": "Las referencias figuran en su idioma original de publicación.",
+    "generalRefs": "Referencias generales",
+    "worksCited": "Obras citadas",
+    "citedIn": "citado en:"
   },
   "ru": {
     "introduction": "Введение",
@@ -225,6 +255,12 @@
     "az": "Статьи от А до Я",
     "kwIndex": "Ключевые слова",
     "resources": "Ресурсы",
-    "inEnglish": "англ."
+    "inEnglish": "англ.",
+    "indexes": "Указатели",
+    "kwNote": "Каждое ключевое слово со статьями, в которых оно используется. Статьи пока на английском.",
+    "refsNote": "Источники приведены на языке оригинала, как они были опубликованы.",
+    "generalRefs": "Общая литература",
+    "worksCited": "Цитируемые работы",
+    "citedIn": "упоминается в:"
   }
 }

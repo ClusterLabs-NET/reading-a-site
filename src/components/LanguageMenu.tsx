@@ -4,7 +4,7 @@ import { pathToId, toPath } from '../routes';
 const LANGS = ['en', ...(i18n.langs as string[])];
 const NAMES = i18n.langNames as Record<string, string>;
 /** Pages that exist in every language (see scripts/translated-pages.ts). */
-const TRANSLATED = /^(home|intro-|c-|s-)/;
+const TRANSLATED = /^(home|intro-|c-|s-|index-)/;
 
 /**
  * Language menu in the top bar. Goes to the same page in the chosen language
