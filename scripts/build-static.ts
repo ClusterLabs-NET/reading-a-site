@@ -24,6 +24,7 @@ import {
 } from '../lib/bookKnowledge.ts';
 import { parseContent } from '../src/parser.ts';
 import { toPath } from '../src/routes.ts';
+import { buildTranslatedPages, hreflangLinks, translatedIds, langPath, TRANSLATED_LANGS } from './translated-pages.ts';
 
 // Page titles and site-wide phrases in Arabic, Chinese, German, French,
 // Spanish and Russian (src/i18n/titles.json), for multilingual search.
@@ -41,6 +42,7 @@ const translationsOf = (title: string): Array<[string, string]> =>
 const SITE_URL = (process.env.SITE_URL || 'https://readingasite.clusterlabs.net').replace(/\/+$/, '');
 const DIST = path.resolve('dist');
 const db = getBookDatabase();
+const TRANSLATED = new Set(translatedIds(db));
 
 // ---------------------------------------------------------------- helpers
 const esc = (s: string) =>
@@ -203,7 +205,8 @@ for (const c of db.chapters) {
     pages.push({
       id: s.id,
       title: `${s.title} — ${c.title} — ${BOOK_TITLE}`,
-      description: clip(s.question || firstParagraph(s.sections[0]?.blocks || [])),
+      // The question alone ("Who is here?") is too thin for search results: add the introduction.
+      description: clip([s.question, firstParagraph(s.sections[0]?.blocks || [])].filter(Boolean).join(' ')),
       priority: '0.8',
       keywords: s.keywords,
       crumbs: [{ id: 'home', name: BOOK_TITLE }, { id: c.id, name: c.title }],
@@ -332,7 +335,7 @@ function structuredData(p: Page, url: string): object | null {
       alternateName: I18N.langs.map((l) => ({ '@language': l, '@value': I18N.site.title[l] })),
       description: I18N.langs.map((l) => ({ '@language': l, '@value': I18N.site.description[l] })).concat([{ '@language': 'en', '@value': I18N.site.description.en }]),
       keywords: ALL_LANGS.flatMap((l) => I18N.site.keywords[l] || []).join(', '),
-      availableLanguage: ['en'],
+      availableLanguage: ALL_LANGS,
       publisher: { '@type': 'Organization', name: db.meta.publisher, url: 'https://clusterlabs.net' },
       potentialAction: {
         '@type': 'SearchAction',
@@ -388,6 +391,7 @@ function renderPage(p: Page): string {
     `<link rel="canonical" href="${url}" />`,
     `<meta property="og:url" content="${url}" />`,
   ];
+  if (TRANSLATED.has(p.id)) head.push(...hreflangLinks(SITE_URL, p.id));
   if (p.markdownUrl) {
     head.push(`<link rel="alternate" type="text/markdown" href="${p.markdownUrl}" title="This article as Markdown (for LLMs)" />`);
   }
@@ -402,18 +406,19 @@ function renderPage(p: Page): string {
   return html;
 }
 
-function otherLanguagesHtml(title: string): string {
+function otherLanguagesHtml(title: string, id: string): string {
   const tr = translationsOf(title);
+  const linked = TRANSLATED.has(id);
   if (!tr.length) return '';
   return (
     `<aside class="other-langs"><span class="other-langs-label">In other languages</span><ul>` +
     tr
-      .map(([l, t]) => `<li lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}><span class="other-langs-name">${esc(I18N.langNames[l])}</span> <span>${esc(t)}</span></li>`)
+      .map(([l, t]) => `<li lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}><span class="other-langs-name">${esc(I18N.langNames[l])}</span> ${linked ? `<a href="${langPath(l, id)}" hreflang="${l}">${esc(t)}</a>` : `<span>${esc(t)}</span>`}</li>`)
       .join('') +
     `</ul></aside>`
   );
 }
-for (const p of pages) if (p.baseTitle) p.body += otherLanguagesHtml(p.baseTitle);
+for (const p of pages) if (p.baseTitle) p.body += otherLanguagesHtml(p.baseTitle, p.id);
 
 // Home page: the book's title, subtitle, description and key phrases in all seven languages.
 {
@@ -422,7 +427,7 @@ for (const p of pages) if (p.baseTitle) p.body += otherLanguagesHtml(p.baseTitle
   home.body +=
     `<section class="other-langs"><span class="other-langs-label">In other languages</span>` +
     I18N.langs
-      .map((l) => `<p lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}><strong>${esc(I18N.site.title[l])}</strong> — ${esc(I18N.site.subtitle[l])}. ${esc(I18N.site.description[l])}</p>`)
+      .map((l) => `<p lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}><strong><a href="/${l}/" hreflang="${l}">${esc(I18N.site.title[l])}</a></strong> — ${esc(I18N.site.subtitle[l])}. ${esc(I18N.site.description[l])}</p>`)
       .join('') +
     `</section>`;
 }
@@ -440,6 +445,18 @@ write(
   )
 );
 console.log(`✓ pre-rendered ${pages.length} pages`);
+
+// Translated pages: /ar/, /zh/, /de/, /fr/, /es/, /ru/ (home, introduction, chapters, sub-chapters).
+const translatedPages = buildTranslatedPages({
+  db,
+  siteUrl: SITE_URL,
+  titles: I18N.titles,
+  langNames: I18N.langNames,
+  site: I18N.site,
+  gscToken: GSC_TOKEN,
+});
+for (const tp of translatedPages) write(langPath(tp.lang, tp.id).replace(/^\//, '') + 'index.html', tp.html);
+console.log(`✓ translated ${translatedPages.length} pages into ${TRANSLATED_LANGS.length} languages`);
 
 // ------------------------------------------------------ 3. static API
 const summarize = (a: ServerArticle, withDiagnostics = false) => ({
@@ -699,10 +716,21 @@ console.log(`✓ wrote static API (${db.articles.length * 2 + db.chapters.length
 const today = builtAt.slice(0, 10);
 write(
   'sitemap.xml',
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
     pages
       .filter((p) => p.id !== 'search-results')
-      .map((p) => `  <url><loc>${SITE_URL}${toPath(p.id)}</loc><lastmod>${today}</lastmod><priority>${p.priority}</priority></url>`)
+      .flatMap((p) => {
+        if (!TRANSLATED.has(p.id)) {
+          return [`  <url><loc>${SITE_URL}${toPath(p.id)}</loc><lastmod>${today}</lastmod><priority>${p.priority}</priority></url>`];
+        }
+        // Every language version lists all its alternates, itself included.
+        const alts =
+          ['en', ...TRANSLATED_LANGS].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE_URL}${langPath(l, p.id)}"/>`).join('') +
+          `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE_URL}${toPath(p.id)}"/>`;
+        return ['en', ...TRANSLATED_LANGS].map(
+          (l) => `  <url><loc>${SITE_URL}${langPath(l, p.id)}</loc><lastmod>${today}</lastmod><priority>${p.priority}</priority>${alts}</url>`
+        );
+      })
       .join('\n') +
     `\n</urlset>\n`
 );
@@ -743,7 +771,8 @@ write(
 It holds ${db.counts.introParts} introduction parts, ${db.counts.chapters} chapters, ${db.counts.subChapters} sub-chapters and ${db.counts.articles} articles. Each article covers what the subject is, the six questions (what, why, how, who, when, where), what to look at and map, how to read it, quantities and indicators, scales, kinds of data source, patterns and pitfalls, and further reading.
 
 ## In other languages
-${I18N.langs.map((l) => `- ${I18N.langNames[l]}: ${I18N.site.title[l]} — ${I18N.site.subtitle[l]}. ${I18N.site.description[l]}`).join('\n')}
+The home page, introduction, chapters and sub-chapters are translated; articles are in English.
+${I18N.langs.map((l) => `- [${I18N.langNames[l]}: ${I18N.site.title[l]}](${SITE_URL}/${l}/) — ${I18N.site.subtitle[l]}. ${I18N.site.description[l]}`).join('\n')}
 
 Search phrases this reference answers, by language:
 ${ALL_LANGS.map((l) => `- ${I18N.langNames[l]}: ${(I18N.site.keywords[l] || []).join(', ')}`).join('\n')}
@@ -774,4 +803,4 @@ ${db.chapters
 - [Resources](${SITE_URL}/index/resources/)
 `
 );
-console.log(`✓ sitemap (${pages.length - 1} URLs), robots.txt, llms.txt, llms-full.txt${GSC_TOKEN ? ', Search Console tag' : ''}`);
+console.log(`✓ sitemap (${pages.length - 1 + translatedPages.length} URLs), robots.txt, llms.txt, llms-full.txt${GSC_TOKEN ? ', Search Console tag' : ''}`);
