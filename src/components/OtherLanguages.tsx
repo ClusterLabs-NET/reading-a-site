@@ -7,7 +7,7 @@ const NAMES = i18n.langNames as Record<string, string>;
 const TITLES = i18n.titles as Record<string, string[]>;
 
 /** Pages that exist in all six other languages (see scripts/translated-pages.ts). */
-const TRANSLATED = /^(home|intro-|c-|s-)/;
+const TRANSLATED = /^(home|intro-|c-|s-|index-)/;
 
 /**
  * The page title in the six other languages of the site's audience.

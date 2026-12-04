@@ -424,3 +424,4 @@ mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2
 .mobile-top-actions { display: flex; align-items: center; gap: 10px; }
 .info-modal-backdrop[hidden] { display: none; }
 .foot .names a { color: var(--muted); }
+.letters-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 15px; margin: 4px 0 20px; }

@@ -30,8 +30,28 @@ export function translatedIds(db: DB): string[] {
     'home',
     ...db.introParts.map((p) => p.id),
     ...db.chapters.flatMap((c) => [c.id, ...c.subChapters.map((s) => s.id)]),
+    ...INDEX_IDS,
   ];
 }
+
+/** The three index pages, translated in every language. */
+export const INDEX_IDS = ['index-az', 'index-keywords', 'index-resources'];
+
+/** Keyword translations: src/i18n/keywords.tsv, columns en ar zh de fr es ru. Missing cells fall back to English. */
+function readKeywords(): Record<string, Record<string, string>> {
+  const file = path.resolve('src/i18n/keywords.tsv');
+  if (!fs.existsSync(file)) return {};
+  const [head, ...rows] = fs.readFileSync(file, 'utf-8').split('\n').filter((l) => l.trim());
+  const cols = head.split('\t');
+  const out: Record<string, Record<string, string>> = {};
+  for (const r of rows) {
+    const cells = r.split('\t');
+    out[cells[0].trim()] = Object.fromEntries(cols.slice(1).map((c, i) => [c.trim(), (cells[i + 1] || '').trim()]));
+  }
+  return out;
+}
+
+const COLLATION: Record<string, string> = { ar: 'ar', zh: 'zh-u-co-pinyin', de: 'de', fr: 'fr', es: 'es', ru: 'ru' };
 
 /** Path of a page in a language ('en' = the English reader). */
 export const langPath = (lang: string, id: string) => (lang === 'en' ? toPath(id) : `/${lang}${toPath(id)}`);
@@ -196,9 +216,9 @@ export function buildTranslatedPages(opts: {
     const ui = UIS[lang];
     const tt = (en: string) => titles[en]?.[li] || en;
     const src = readSource(lang);
-    const missing = ids.filter((id) => id !== 'home' && !src[id]);
+    const missing = ids.filter((id) => id !== 'home' && !INDEX_IDS.includes(id) && !src[id]);
     if (missing.length) throw new Error(`src/i18n/pages/${lang}.md is missing: ${missing.join(', ')}`);
-    const parsed: Record<string, Parsed> = Object.fromEntries(ids.filter((id) => id !== 'home').map((id) => [id, renderBody(src[id])]));
+    const parsed: Record<string, Parsed> = Object.fromEntries(ids.filter((id) => id !== 'home' && !INDEX_IDS.includes(id)).map((id) => [id, renderBody(src[id])]));
     const bookTitle = site.title[lang];
     const dir = lang === 'ar' ? 'rtl' : 'ltr';
     const a = (id: string, text: string, cls = '') => `<a href="${langPath(lang, id)}"${cls ? ` class="${cls}"` : ''}>${esc(text)}</a>`;
@@ -250,6 +270,10 @@ export function buildTranslatedPages(opts: {
               `</details>`
           )
           .join('') +
+        `<div class="cap">${esc(ui.indexes)}</div>` +
+        a('index-az', ui.az, on('index-az')) +
+        a('index-keywords', ui.kwIndex, on('index-keywords')) +
+        a('index-resources', ui.resources, on('index-resources')) +
         `</nav>`
       );
     };
@@ -505,6 +529,118 @@ ${infoModal}
           }),
         });
       });
+    });
+
+    // ---- Indexes
+    const coll = new Intl.Collator(COLLATION[lang], { sensitivity: 'base', numeric: true });
+    const initial = (t: string) => {
+      if (lang === 'zh') return '';
+      const ch = t.trim().charAt(0);
+      return /[0-9]/.test(ch) ? '#' : ch.toLocaleUpperCase(lang);
+    };
+    /** Group [sortKey, html] items by initial letter, with a letter bar on top. */
+    const grouped = (items: Array<[string, string]>, idPrefix: string) => {
+      items.sort((x, y) => coll.compare(x[0], y[0]));
+      if (lang === 'zh') return `<ul>${items.map(([, h]) => `<li>${h}</li>`).join('')}</ul>`;
+      const groups: Array<[string, string[]]> = [];
+      for (const [k, h] of items) {
+        const L = initial(k);
+        if (!groups.length || coll.compare(groups[groups.length - 1][0], L) !== 0) groups.push([L, []]);
+        groups[groups.length - 1][1].push(h);
+      }
+      return (
+        `<p class="letters-bar">${groups.map(([L], i) => `<a href="#${idPrefix}-${i}">${esc(L)}</a>`).join(' ')}</p>` +
+        groups.map(([L, hs], i) => `<h2 id="${idPrefix}-${i}">${esc(L)}</h2><ul>${hs.map((h) => `<li>${h}</li>`).join('')}</ul>`).join('')
+      );
+    };
+    const sep = lang === 'ar' ? '، ' : lang === 'zh' ? '、' : ', ';
+    const artLink = (id: string, enTitle: string) => {
+      const t = titles[enTitle]?.[li];
+      return `<a href="${toPath(id)}" hreflang="en">${esc(t || enTitle)}</a>`;
+    };
+
+    // Articles A to Z: translated titles, each with its English title and sub-chapter.
+    const subOf: Record<string, string> = {};
+    for (const c of db.chapters) for (const s of c.subChapters) for (const art of s.articles) subOf[art.id] = tt(s.title);
+    pages.push({
+      lang,
+      id: 'index-az',
+      html: shell({
+        id: 'index-az',
+        title: `${ui.az} — ${bookTitle}`,
+        h1: ui.az,
+        description: clip(`${ui.az}: ${db.articles.length} — ${db.articles.slice(0, 12).map((x) => tt(x.title)).join(', ')}…`),
+        crumbs: [homeCrumb],
+        toc: [],
+        schemaType: 'CollectionPage',
+        body:
+          `<h1>${esc(ui.az)}</h1><p class="en">${esc(ui.articlesInEnglish)}</p>` +
+          grouped(
+            db.articles.map((x) => [
+              tt(x.title),
+              `${artLink(x.id, x.title)} <span class="en" lang="en" dir="ltr">(${esc(x.title)})</span> <span class="en">· ${esc(subOf[x.id] || '')}</span>`,
+            ]),
+            'az'
+          ),
+      }),
+    });
+
+    // Keywords: translated term, then the articles that use it.
+    const KW = readKeywords();
+    const kwT = (term: string) => KW[term]?.[lang] || term;
+    pages.push({
+      lang,
+      id: 'index-keywords',
+      html: shell({
+        id: 'index-keywords',
+        title: `${ui.kwIndex} — ${bookTitle}`,
+        h1: ui.kwIndex,
+        description: clip(`${ui.kwIndex}: ${db.keywordsIndex.slice(0, 20).map((k) => kwT(k.term)).join(', ')}…`),
+        keywords: db.keywordsIndex.slice(0, 40).map((k) => kwT(k.term)),
+        crumbs: [homeCrumb],
+        toc: [],
+        schemaType: 'CollectionPage',
+        body:
+          `<h1>${esc(ui.kwIndex)}</h1><p class="en">${esc(ui.kwNote)}</p>` +
+          grouped(
+            db.keywordsIndex.map((k) => {
+              const t = kwT(k.term);
+              return [
+                t,
+                `<span class="kw"><b>${esc(t)}</b>${t !== k.term ? ` <span class="en" lang="en" dir="ltr">(${esc(k.term)})</span>` : ''}: ` +
+                  k.articles.map((x) => artLink(x.id, x.title)).join(sep) +
+                  `</span>`,
+              ];
+            }),
+            'kw'
+          ),
+      }),
+    });
+
+    // Resources: the references stay in their original language; the frame and the article links are translated.
+    pages.push({
+      lang,
+      id: 'index-resources',
+      html: shell({
+        id: 'index-resources',
+        title: `${ui.resources} — ${bookTitle}`,
+        h1: ui.resources,
+        description: clip(`${ui.resources}: ${ui.refsNote}`),
+        crumbs: [homeCrumb],
+        toc: [
+          { id: 'sec-gen-refs', title: ui.generalRefs },
+          { id: 'sec-works-cited', title: ui.worksCited },
+        ],
+        schemaType: 'CollectionPage',
+        body:
+          `<h1>${esc(ui.resources)}</h1><p class="en">${esc(ui.refsNote)}</p>` +
+          `<h2 id="sec-gen-refs">${esc(ui.generalRefs)}</h2><ul dir="ltr" lang="en">${db.generalReferences.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` +
+          `<h2 id="sec-works-cited">${esc(ui.worksCited)}</h2><ul>` +
+          db.citedWorks
+            .map((w) => `<li><span lang="en" dir="ltr">${esc(w.text)}</span> <span class="en">— ${esc(ui.citedIn)}</span> ${w.articles.map((x) => artLink(x.id, x.title)).join(sep)}</li>`)
+            .join('') +
+          `</ul>`,
+      }),
     });
   }
   return pages;
