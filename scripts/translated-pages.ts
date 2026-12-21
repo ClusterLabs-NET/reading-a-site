@@ -243,7 +243,7 @@ export function buildTranslatedPages(opts: {
       `</div><div class="info-modal-footer"><div style="display:flex;flex-wrap:wrap;gap:8px">` +
       `<a class="info-visit-btn" href="https://clusterlabs.net" target="_blank" rel="noopener">${esc(ui.visit)} ${dir === 'rtl' ? '←' : '→'}</a>` +
       `<a class="info-visit-btn" href="/api/" target="_blank" rel="noopener">${esc(ui.api)} ${dir === 'rtl' ? '←' : '→'}</a>` +
-      `</div><p class="info-rights">© 2026 Cluster Labs</p></div></div></div>`;
+      `</div><p class="info-rights"><img class="info-logo logo-dark" src="/cluster-labs-logo.svg" alt="" /><span>© 2026 Cluster Labs</span></p></div></div></div>`;
 
     /** Contents sidebar, same structure as the reader's, with the current page open and highlighted. */
     const sidebar = (current: string) => {
@@ -361,11 +361,11 @@ ${opts.stylesheet}
 </head>
 <body${p.id === 'home' ? ' class="is-home"' : ''}>
 <header class="bar">
-<div class="bar-mobile-top"><a class="mobile-logo-link" href="https://clusterlabs.net" target="_blank" rel="noopener"><img alt="Cluster Labs" src="/cluster-labs-logo.png" /></a><span class="mobile-top-actions">${langMenu}${infoBtn}</span></div>
+<div class="bar-mobile-top"><a class="mobile-logo-link" href="https://clusterlabs.net" target="_blank" rel="noopener"><img class="logo-dark" alt="Cluster Labs" src="/cluster-labs-logo.svg" /></a><span class="mobile-top-actions">${langMenu}${infoBtn}</span></div>
 <div class="bar-second-row">
 <div class="bar-main-row">
 <button class="menu" type="button" aria-label="${esc(ui.contents)}" onclick="document.body.classList.toggle('nav-open')"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span></button>
-<div class="brand"><a class="desktop-logo-link desktop-only" href="https://clusterlabs.net" target="_blank" rel="noopener"><img alt="Cluster Labs" src="/cluster-labs-logo.png" /></a><span class="sep desktop-sep desktop-only"></span><a class="name" href="${langPath(lang, 'home')}">${esc(bookTitle)}</a></div>
+<div class="brand"><a class="desktop-logo-link desktop-only" href="https://clusterlabs.net" target="_blank" rel="noopener"><img class="logo-dark" alt="Cluster Labs" src="/cluster-labs-logo.svg" /></a><span class="sep desktop-sep desktop-only"></span><a class="name" href="${langPath(lang, 'home')}">${esc(bookTitle)}</a></div>
 </div>
 <form class="searchbox" role="search" action="/search/" method="get"><input type="search" name="q" placeholder="${esc(ui.search)}" aria-label="${esc(ui.search)}" /></form>
 <div class="bar-actions desktop-actions">${langMenu}${infoBtn}</div>

@@ -55,7 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
           className="mobile-logo-link"
           onClick={() => trackButtonClick('visit_clusterlabs', { source: 'header_mobile_pad' })}
         >
-          <img className="logo-dark" alt="Cluster Labs" src="/cluster-labs-logo.png" />
+          <img className="logo-dark" alt="Cluster Labs" src="/cluster-labs-logo.svg" />
         </a>
         <span className="mobile-top-actions">
           <LanguageMenu />
@@ -100,7 +100,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="desktop-logo-link desktop-only"
               onClick={() => trackButtonClick('visit_clusterlabs', { source: 'header_desktop' })}
             >
-              <img className="logo-dark" alt="Cluster Labs" src="/cluster-labs-logo.png" />
+              <img className="logo-dark" alt="Cluster Labs" src="/cluster-labs-logo.svg" />
             </a>
             <span className="sep desktop-sep desktop-only" />
             <a

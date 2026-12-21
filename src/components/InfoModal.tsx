@@ -103,7 +103,10 @@ export const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
               API &amp; LLM Integration →
             </a>
           </div>
-          <p className="info-rights">© 2026 Cluster Labs. All rights reserved.</p>
+          <p className="info-rights">
+            <img className="info-logo logo-dark" src="/cluster-labs-logo.svg" alt="" />
+            <span>© 2026 Cluster Labs. All rights reserved.</span>
+          </p>
         </div>
       </div>
     </div>
