@@ -58,6 +58,7 @@ function sendGAEvent(eventName: string, params: Record<string, unknown>) {
   if (typeof gtagFn === 'function') {
     gtagFn('event', eventName, params);
   }
+  touchVisit();
 }
 
 export function initGA(measurementId?: string): boolean {
@@ -88,7 +89,95 @@ export function initGA(measurementId?: string): boolean {
     send_page_view: false, // SPA routes emit virtual page_view events with accurate titles & paths
   });
 
+  startVisit();
+
   return true;
+}
+
+// 0. Visitor frequency (new vs returning, visit number, days between visits)
+// Stored per browser in localStorage. A new visit starts after 30 minutes without activity,
+// matching GA4's default session timeout.
+const VISITOR_KEY = 'reading_a_site_visitor_v1';
+const VISIT_TIMEOUT_MS = 30 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface VisitorState {
+  firstVisit: number;
+  lastActivity: number;
+  visitCount: number;
+  articleViews: Record<string, number>;
+}
+
+let visitor: VisitorState | null = null;
+
+function loadVisitor(): VisitorState | null {
+  try {
+    const raw = localStorage.getItem(VISITOR_KEY);
+    if (raw) {
+      const v = JSON.parse(raw);
+      if (typeof v.firstVisit === 'number' && typeof v.visitCount === 'number') {
+        return { articleViews: {}, lastActivity: v.firstVisit, ...v };
+      }
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
+function saveVisitor() {
+  if (!visitor) return;
+  try {
+    localStorage.setItem(VISITOR_KEY, JSON.stringify(visitor));
+  } catch {
+    // Ignore
+  }
+}
+
+function visitBucket(n: number): string {
+  if (n <= 1) return '1';
+  if (n <= 3) return '2-3';
+  if (n <= 9) return '4-9';
+  if (n <= 24) return '10-24';
+  return '25+';
+}
+
+function startVisit() {
+  if (typeof window === 'undefined' || visitor) return;
+  const now = Date.now();
+  const stored = loadVisitor();
+
+  if (stored && now - stored.lastActivity < VISIT_TIMEOUT_MS) {
+    // Same visit continuing (reload or new tab within 30 minutes)
+    visitor = stored;
+  } else {
+    const isNew = !stored;
+    const daysSinceLast = stored ? Math.floor((now - stored.lastActivity) / DAY_MS) : 0;
+    visitor = stored
+      ? { ...stored, visitCount: stored.visitCount + 1 }
+      : { firstVisit: now, lastActivity: now, visitCount: 1, articleViews: {} };
+
+    sendGAEvent('visit_start', {
+      visitor_type: isNew ? 'new' : 'returning',
+      visit_number: visitor.visitCount,
+      days_since_last_visit: daysSinceLast,
+      days_since_first_visit: Math.floor((now - visitor.firstVisit) / DAY_MS),
+    });
+  }
+
+  visitor.lastActivity = now;
+  saveVisitor();
+
+  window.gtag?.('set', 'user_properties', {
+    visitor_type: visitor.visitCount > 1 ? 'returning' : 'new',
+    visit_count_bucket: visitBucket(visitor.visitCount),
+  });
+}
+
+function touchVisit() {
+  if (!visitor) return;
+  visitor.lastActivity = Date.now();
+  saveVisitor();
 }
 
 export function getGAMeasurementId(): string {
@@ -219,6 +308,13 @@ export function trackArticleView(
   localData.articles[articleId].views++;
   saveLocalData();
 
+  let viewNumber = 1;
+  if (visitor) {
+    viewNumber = (visitor.articleViews[articleId] || 0) + 1;
+    visitor.articleViews[articleId] = viewNumber;
+    saveVisitor();
+  }
+
   sendGAEvent('article_view', {
     article_id: articleId,
     article_title: articleTitle,
@@ -226,6 +322,9 @@ export function trackArticleView(
     chapter: chapterTitle,
     subchapter_id: subChapterId || '',
     subchapter: subChapterTitle || '',
+    view_number: viewNumber,
+    is_repeat_view: viewNumber > 1 ? 'yes' : 'no',
+    visit_number: visitor?.visitCount || 1,
   });
 }
 
@@ -339,6 +438,190 @@ export function trackTimeSpent(articleId: string, seconds: number) {
   });
 }
 
+// 5b. Article reading engagement: active reading time, scroll depth, sections reached, completion.
+// Active time counts only while the tab is visible and the reader has scrolled, moved, typed or
+// touched within the last 60 seconds, so idle or background tabs do not inflate durations.
+// One summary event (article_reading_time) is sent when the reader leaves the article.
+const IDLE_AFTER_MS = 60 * 1000;
+const SCROLL_MILESTONES = [25, 50, 75, 100];
+const COMPLETE_DEPTH = 90;
+const COMPLETE_MIN_SECONDS = 20;
+
+function durationBucket(sec: number): string {
+  if (sec < 10) return '0-10s';
+  if (sec < 30) return '10-30s';
+  if (sec < 120) return '30s-2m';
+  if (sec < 300) return '2-5m';
+  if (sec < 900) return '5-15m';
+  return '15m+';
+}
+
+export interface ArticleReadInfo {
+  id: string;
+  title: string;
+  chapterTitle: string;
+  subChapterTitle?: string;
+  sections: { id: string; title: string }[];
+  endElementId: string;
+}
+
+export function startArticleReading(info: ArticleReadInfo): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  let activeSeconds = 0;
+  let lastInteraction = Date.now();
+  let maxDepth = 0;
+  let completed = false;
+  let finished = false;
+  const firedMilestones = new Set<number>();
+  const seenSections = new Set<string>();
+
+  const base = {
+    article_id: info.id,
+    article_title: info.title,
+    chapter: info.chapterTitle,
+    subchapter: info.subChapterTitle || '',
+  };
+
+  const markActive = () => {
+    lastInteraction = Date.now();
+  };
+
+  const checkComplete = () => {
+    if (!completed && maxDepth >= COMPLETE_DEPTH && activeSeconds >= COMPLETE_MIN_SECONDS) {
+      completed = true;
+      sendGAEvent('article_read_complete', { ...base, engagement_time_sec: activeSeconds });
+    }
+  };
+
+  const measureDepth = () => {
+    const end = document.getElementById(info.endElementId);
+    if (!end) return;
+    const articleBottom = end.getBoundingClientRect().top + window.scrollY;
+    const startTop = Math.min(articleBottom, window.innerHeight);
+    const span = Math.max(1, articleBottom - startTop);
+    const viewedBottom = window.scrollY + window.innerHeight;
+    const pct =
+      articleBottom <= window.innerHeight
+        ? 100
+        : Math.round(Math.min(100, Math.max(0, ((viewedBottom - startTop) / span) * 100)));
+    if (pct <= maxDepth) return;
+    maxDepth = pct;
+    for (const m of SCROLL_MILESTONES) {
+      if (pct >= m && !firedMilestones.has(m)) {
+        firedMilestones.add(m);
+        sendGAEvent('article_scroll', { ...base, percent_scrolled: m });
+      }
+    }
+    checkComplete();
+  };
+
+  let rafPending = false;
+  const onScroll = () => {
+    markActive();
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      measureDepth();
+    });
+  };
+
+  // Active-time clock
+  const tick = setInterval(() => {
+    if (document.visibilityState === 'visible' && Date.now() - lastInteraction < IDLE_AFTER_MS) {
+      activeSeconds++;
+      checkComplete();
+    }
+  }, 1000);
+
+  // Sections reached (each heading reported once per article view)
+  let observer: IntersectionObserver | null = null;
+  if ('IntersectionObserver' in window) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const id = (entry.target as HTMLElement).id;
+          if (seenSections.has(id)) continue;
+          seenSections.add(id);
+          const idx = info.sections.findIndex((s) => s.id === id);
+          sendGAEvent('article_section_view', {
+            ...base,
+            section_id: id,
+            section_title: idx >= 0 ? info.sections[idx].title : id,
+            section_index: idx + 1,
+            sections_total: info.sections.length,
+          });
+        }
+      },
+      { rootMargin: '0px 0px -40% 0px' }
+    );
+    for (const s of info.sections) {
+      const el = document.getElementById(s.id);
+      if (el) observer.observe(el);
+    }
+  }
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearInterval(tick);
+    observer?.disconnect();
+    window.removeEventListener('scroll', onScroll);
+    for (const ev of ['mousemove', 'keydown', 'touchstart', 'click']) {
+      window.removeEventListener(ev, markActive);
+    }
+    window.removeEventListener('pagehide', finish);
+
+    if (activeSeconds > 0) {
+      localData.totalTimeSpentSeconds += activeSeconds;
+      if (localData.articles[info.id]) {
+        localData.articles[info.id].timeSpentSeconds += activeSeconds;
+      }
+      saveLocalData();
+    }
+
+    sendGAEvent('article_reading_time', {
+      ...base,
+      engagement_time_sec: activeSeconds,
+      duration_bucket: durationBucket(activeSeconds),
+      max_scroll_percent: maxDepth,
+      sections_seen: seenSections.size,
+      sections_total: info.sections.length,
+      read_complete: completed ? 'yes' : 'no',
+      transport_type: 'beacon',
+    });
+  };
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  for (const ev of ['mousemove', 'keydown', 'touchstart', 'click']) {
+    window.addEventListener(ev, markActive, { passive: true });
+  }
+  window.addEventListener('pagehide', finish);
+
+  // First measurement once the article has rendered
+  requestAnimationFrame(measureDepth);
+
+  return finish;
+}
+
+// 5c. Language switching
+export function trackLanguageSwitch(params: {
+  source: 'language_menu' | 'other_languages';
+  toLanguage: string;
+  pageId: string;
+  translatedPage: boolean;
+}) {
+  sendGAEvent('language_switch', {
+    switch_source: params.source,
+    to_language: params.toLanguage,
+    page_id: params.pageId,
+    translated_page: params.translatedPage ? 'yes' : 'no',
+    transport_type: 'beacon',
+  });
+}
+
 // 6. Action Buttons, Chips, Modals & Outbound Links
 export function trackButtonClick(buttonName: string, meta?: Record<string, unknown>) {
   localData.buttonClicks[buttonName] = (localData.buttonClicks[buttonName] || 0) + 1;
@@ -367,6 +650,12 @@ export function trackSearch(query: string, resultsCount: number, trigger: 'live'
     results_count: resultsCount,
     search_trigger: trigger,
   });
+  if (resultsCount === 0) {
+    sendGAEvent('search_no_results', {
+      search_term: clean,
+      search_trigger: trigger,
+    });
+  }
 }
 
 export function trackIndexFilter(indexPage: 'keywords' | 'resources', filterTerm: string) {

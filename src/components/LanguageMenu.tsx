@@ -1,5 +1,6 @@
 import i18n from '../i18n/titles.json';
 import { pathToId, toPath } from '../routes';
+import { trackLanguageSwitch } from '../utils/analytics';
 
 const LANGS = ['en', ...(i18n.langs as string[])];
 const NAMES = i18n.langNames as Record<string, string>;
@@ -20,7 +21,9 @@ export default function LanguageMenu() {
         const lang = e.target.value;
         if (lang === 'en') return;
         const id = pathToId(window.location.pathname);
-        window.location.href = TRANSLATED.test(id) ? `/${lang}${toPath(id)}` : `/${lang}/`;
+        const translated = TRANSLATED.test(id);
+        trackLanguageSwitch({ source: 'language_menu', toLanguage: lang, pageId: id, translatedPage: translated });
+        window.location.href = translated ? `/${lang}${toPath(id)}` : `/${lang}/`;
       }}
     >
       {LANGS.map((l) => (

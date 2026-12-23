@@ -22,7 +22,7 @@ import {
   trackSubChapterView,
   trackArticleView,
   trackIndexView,
-  trackTimeSpent,
+  startArticleReading,
   trackButtonClick,
   trackNavigationClick,
   trackSectionToggle,
@@ -532,17 +532,15 @@ export default function App() {
       currentArticle.chapterId,
       currentArticle.subChapterId
     );
-    const startTime = Date.now();
-    const interval = setInterval(() => {
-      trackTimeSpent(currentArticle.id, 5);
-    }, 5000);
-    return () => {
-      clearInterval(interval);
-      const elapsedSec = Math.floor((Date.now() - startTime) / 1000) % 5;
-      if (elapsedSec > 0) {
-        trackTimeSpent(currentArticle.id, elapsedSec);
-      }
-    };
+    const stopReading = startArticleReading({
+      id: currentArticle.id,
+      title: currentArticle.title,
+      chapterTitle: currentArticle.chapterTitle,
+      subChapterTitle: currentArticle.subChapterTitle,
+      sections: currentArticle.sections.map((s) => ({ id: s.id, title: s.title })),
+      endElementId: 'article-end',
+    });
+    return stopReading;
   }, [currentArticle]);
 
   if (loadError) {
@@ -1285,6 +1283,7 @@ export default function App() {
                       ))}
                     </div>
                   ))}
+                  <span id="article-end" aria-hidden="true" />
 
                   {currentArticle.terms.length > 0 && (
                     <>

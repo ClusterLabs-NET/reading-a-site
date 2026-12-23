@@ -1,5 +1,6 @@
 import i18n from '../i18n/titles.json';
 import { toPath } from '../routes';
+import { trackLanguageSwitch } from '../utils/analytics';
 
 type Lang = 'ar' | 'zh' | 'de' | 'fr' | 'es' | 'ru' | 'it' | 'el' | 'hi' | 'ja';
 const LANGS = i18n.langs as Lang[];
@@ -24,7 +25,15 @@ export default function OtherLanguages({ title, pageId }: { title: string; pageI
         {LANGS.map((lang, i) => (
           <li key={lang} lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
             <span className="other-langs-name">{NAMES[lang]}</span>{' '}
-            {linked ? <a href={`/${lang}${toPath(pageId!)}`} hrefLang={lang}>{tr[i]}</a> : <span>{tr[i]}</span>}
+            {linked ? <a
+                href={`/${lang}${toPath(pageId!)}`}
+                hrefLang={lang}
+                onClick={() =>
+                  trackLanguageSwitch({ source: 'other_languages', toLanguage: lang, pageId: pageId!, translatedPage: true })
+                }
+              >
+                {tr[i]}
+              </a> : <span>{tr[i]}</span>}
           </li>
         ))}
       </ul>

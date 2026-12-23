@@ -48,6 +48,31 @@ No key, no rate limit, cross-origin allowed, `GET` only. Guide: [`/api/`](https:
 | `/api/llm-instructions.md` | Methodology and system prompt for LLM agents |
 | `/api/openapi.json` | OpenAPI 3.1 description |
 
+## Analytics
+
+Google Analytics 4 is loaded only when `VITE_GA_MEASUREMENT_ID` is set at build time. Events are defined in [`src/utils/analytics.ts`](src/utils/analytics.ts).
+
+| Event | When | Main parameters |
+| --- | --- | --- |
+| `visit_start` | First page of a visit (a visit ends after 30 min idle) | `visitor_type`, `visit_number`, `days_since_last_visit`, `days_since_first_visit` |
+| `article_view` | An article is opened | `article_title`, `chapter`, `subchapter`, `view_number`, `is_repeat_view`, `visit_number` |
+| `article_scroll` | Reader passes 25 / 50 / 75 / 100 % of the article | `article_title`, `percent_scrolled` |
+| `article_section_view` | A section heading comes into view (once per view) | `article_title`, `section_title`, `section_index`, `sections_total` |
+| `article_read_complete` | 90 % depth and at least 20 s of active reading | `article_title`, `engagement_time_sec` |
+| `article_reading_time` | Reader leaves the article (link, back, tab close) | `engagement_time_sec` (active time only), `duration_bucket`, `max_scroll_percent`, `sections_seen`, `read_complete` |
+| `search`, `search_no_results` | Search typed or submitted | `search_term`, `results_count` |
+| `language_switch` | Language menu or "In other languages" link | `to_language`, `page_id`, `switch_source` |
+| `navigation_click`, `pager_click`, `toc_jump` | Any menu, breadcrumb, card, pager or contents link | `nav_source`, `target_type`, `target_title` |
+| `click_button` | Copy / download Markdown, keyword chips, modal, outbound | `button_name`, `article_title` |
+| `section_toggle` | Menu sections opened or closed | `section_level`, `section_title`, `toggle_action` |
+| `view_chapter`, `view_subchapter`, `view_intro_part`, `view_index_page` | Those pages are opened | titles and ids |
+
+Active reading time counts only while the tab is visible and the reader has scrolled, moved, typed or touched in the last 60 seconds.
+
+User properties: `visitor_type`, `visit_count_bucket`.
+
+Parameters appear in GA4 reports only after they are registered under **Admin → Custom definitions**. Register as event-scoped dimensions: `article_title`, `chapter`, `subchapter`, `section_title`, `is_repeat_view`, `duration_bucket`, `read_complete`, `percent_scrolled`, `search_term`, `to_language`, `nav_source`, `button_name`, `visitor_type`; as custom metrics: `engagement_time_sec` (seconds), `max_scroll_percent`, `sections_seen`, `view_number`, `visit_number`, `days_since_last_visit`; as user-scoped dimensions: `visitor_type`, `visit_count_bucket`.
+
 ## Develop
 
 ```bash
