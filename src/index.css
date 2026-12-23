@@ -426,3 +426,14 @@ mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2
 .info-modal-backdrop[hidden] { display: none; }
 .foot .names a { color: var(--muted); }
 .letters-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 15px; margin: 4px 0 20px; }
+
+/* privacy and consent */
+.privacy-status { margin: 0; font-size: 14px; color: var(--muted); }
+.privacy-status strong { color: var(--ink); }
+.info-visit-btn[aria-pressed="true"] { border-color: var(--link); color: var(--link); }
+.consent { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 60; max-width: 720px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 16px; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, .12); font-size: 14.5px; line-height: 1.45; }
+.consent p { margin: 0; flex: 1 1 320px; }
+.consent-link { background: none; border: 0; padding: 0; font: inherit; color: var(--link); cursor: pointer; text-decoration: underline; }
+.consent-actions { display: flex; gap: 8px; }
+.consent-actions button { border: 1px solid var(--rule); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.consent-actions button.primary { background: var(--link); border-color: var(--link); color: var(--paper); }

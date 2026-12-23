@@ -61,6 +61,87 @@ function sendGAEvent(eventName: string, params: Record<string, unknown>) {
   touchVisit();
 }
 
+// Consent. Visitors in the EU, EEA, UK and Switzerland are asked before analytics storage is used
+// (Google Consent Mode v2). Everyone else is tracked by default and can opt out from the privacy note.
+// Ads storage and personalisation are always off.
+const CONSENT_KEY = 'reading_a_site_consent_v1';
+export type ConsentChoice = 'granted' | 'denied';
+
+const CONSENT_REGIONS = [
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU',
+  'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH',
+];
+
+const NON_CONSENT_EUROPE_TZ = /^Europe\/(Moscow|Kirov|Volgograd|Samara|Ulyanovsk|Saratov|Astrakhan|Kaliningrad|Istanbul|Minsk|Simferopol)$/;
+
+/** Best guess from the browser's time zone, used only to decide whether to show the consent banner. */
+function inConsentRegion(): boolean {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (/^Europe\//.test(tz)) return !NON_CONSENT_EUROPE_TZ.test(tz);
+    return /^(Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen)$/.test(tz);
+  } catch {
+    return false;
+  }
+}
+
+export function getConsent(): ConsentChoice | null {
+  try {
+    const v = localStorage.getItem(CONSENT_KEY);
+    return v === 'granted' || v === 'denied' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this browser may keep analytics data (visit counts, reading history) in local storage. */
+function canStore(): boolean {
+  const c = getConsent();
+  if (c) return c === 'granted';
+  return !inConsentRegion();
+}
+
+/** The choice in effect: the stored one, or the regional default. */
+export function getEffectiveConsent(): ConsentChoice | null {
+  const c = getConsent();
+  if (c) return c;
+  return inConsentRegion() ? null : 'granted';
+}
+
+export function shouldAskConsent(): boolean {
+  return getConsent() === null && inConsentRegion();
+}
+
+export function setConsent(choice: ConsentChoice) {
+  try {
+    localStorage.setItem(CONSENT_KEY, choice);
+  } catch {
+    // Ignore
+  }
+  window.gtag?.('consent', 'update', { analytics_storage: choice });
+  if (choice === 'granted') {
+    saveVisitor();
+    saveLocalData();
+  } else {
+    try {
+      localStorage.removeItem(VISITOR_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+  sendGAEvent('consent_choice', { choice });
+}
+
+function setConsentDefaults() {
+  const deniedAds = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
+  window.gtag?.('consent', 'default', { ...deniedAds, analytics_storage: 'granted' });
+  window.gtag?.('consent', 'default', { ...deniedAds, analytics_storage: 'denied', region: CONSENT_REGIONS });
+  const stored = getConsent();
+  if (stored) window.gtag?.('consent', 'update', { analytics_storage: stored });
+  window.gtag?.('set', 'ads_data_redaction', true);
+}
+
 export function initGA(measurementId?: string): boolean {
   if (typeof window === 'undefined') return false;
 
@@ -72,6 +153,7 @@ export function initGA(measurementId?: string): boolean {
   currentGAId = id;
 
   ensureDataLayerStub();
+  setConsentDefaults();
 
   if (!gaScriptLoaded) {
     const existing = document.querySelector(`script[src*="googletagmanager.com/gtag/js"]`);
@@ -126,7 +208,7 @@ function loadVisitor(): VisitorState | null {
 }
 
 function saveVisitor() {
-  if (!visitor) return;
+  if (!visitor || !canStore()) return;
   try {
     localStorage.setItem(VISITOR_KEY, JSON.stringify(visitor));
   } catch {
@@ -217,6 +299,7 @@ function loadLocalData(): AnalyticsData {
 let localData: AnalyticsData = loadLocalData();
 
 function saveLocalData() {
+  if (!canStore()) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(localData));
   } catch {

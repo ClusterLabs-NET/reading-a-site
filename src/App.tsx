@@ -14,6 +14,8 @@ import { Sidebar } from './components/Sidebar';
 import { Footer } from './components/Footer';
 import { BlockRenderer } from './components/BlockRenderer';
 import { InfoModal } from './components/InfoModal';
+import { PrivacyModal } from './components/PrivacyModal';
+import { ConsentBanner } from './components/ConsentBanner';
 import {
   initGA,
   trackPageView,
@@ -28,6 +30,7 @@ import {
   trackSectionToggle,
   trackSearch,
   trackIndexFilter,
+  shouldAskConsent,
 } from './utils/analytics';
 
 function buildExcerpt(art: Article, query: string): string {
@@ -105,6 +108,12 @@ export default function App() {
   const [resourceFilter, setResourceFilter] = useState<string>('');
   const [keywordFilter, setKeywordFilter] = useState<string>('');
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
+  const [privacyOpen, setPrivacyOpen] = useState<boolean>(false);
+  const [askConsent, setAskConsent] = useState<boolean>(() => shouldAskConsent());
+  const openPrivacy = () => {
+    setInfoOpen(false);
+    setPrivacyOpen(true);
+  };
 
   const lastTrackedHashRef = useRef<string | null>(null);
   const lastTrackedSearchRef = useRef<string>('');
@@ -625,7 +634,11 @@ export default function App() {
         onOpenInfo={() => setInfoOpen(true)}
       />
 
-      <InfoModal isOpen={infoOpen} onClose={() => setInfoOpen(false)} />
+      <InfoModal isOpen={infoOpen} onClose={() => setInfoOpen(false)} onOpenPrivacy={openPrivacy} />
+      <PrivacyModal isOpen={privacyOpen} onClose={() => setPrivacyOpen(false)} onChoice={() => setAskConsent(false)} />
+      {askConsent && !privacyOpen && (
+        <ConsentBanner onDone={() => setAskConsent(false)} onOpenPrivacy={openPrivacy} />
+      )}
 
       <div
         className="scrim"

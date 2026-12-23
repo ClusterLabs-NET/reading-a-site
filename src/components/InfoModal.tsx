@@ -4,9 +4,10 @@ import { trackButtonClick } from '../utils/analytics';
 interface InfoModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenPrivacy?: () => void;
 }
 
-export const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
+export const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, onOpenPrivacy }) => {
   useEffect(() => {
     if (!isOpen) return;
 
@@ -102,6 +103,18 @@ export const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
             >
               API &amp; LLM Integration →
             </a>
+            {onOpenPrivacy && (
+              <button
+                type="button"
+                className="info-visit-btn"
+                onClick={() => {
+                  trackButtonClick('open_privacy', { source: 'project_documentation_modal' });
+                  onOpenPrivacy();
+                }}
+              >
+                Privacy &amp; analytics
+              </button>
+            )}
           </div>
           <p className="info-rights">
             <img className="info-logo logo-dark" src="/cluster-labs-logo.svg" alt="" />
